@@ -152,7 +152,7 @@ export function installJournalActionStability(doc = document) {
   };
   // When a click inserts or removes content above the pressed control (for example a new
   // trip row above "출장 추가"), keep that control where the user pressed it instead of
-  // letting the page appear to jump. The user's own scrolling always wins.
+  // letting the page appear to jump.
   let activeHold = null;
   const holdTarget = target => {
     // Typing fields are never held: clicking into them must not move anything.
@@ -172,29 +172,31 @@ export function installJournalActionStability(doc = document) {
     // The calendar deliberately scrolls to its tools; validation boxes offer their own navigation.
     if (control.closest('[role="dialog"], [role="alertdialog"], dialog, .journal-big-validation, .journal-inline-validation, .month-pane')) return;
     let stopped = false;
-    const startTop = control.getBoundingClientRect().top;
+    // Track the control's position in the document, not on screen. Content inserted or removed
+    // above it changes that position; the user's own scrolling (including a finger's tiny drag
+    // on a tap or a trackpad's leftover momentum) does not, so the two never fight.
+    const docTop = () => control.getBoundingClientRect().top + view.scrollY;
+    let anchorTop = docTop();
     const root = control.closest('.workspace') || doc.body;
     // The browser's own scroll anchoring may pick a different element and move the page by a
     // different amount; switch it off while the pressed control is held in place.
     const html = doc.documentElement;
     const previousAnchor = html.style.overflowAnchor;
     html.style.overflowAnchor = 'none';
-    // Never fight the user: stop as soon as they scroll themselves.
-    const stop = () => { stopped = true; };
-    const userScrollEvents = ['wheel', 'touchmove', 'keydown'];
-    for (const type of userScrollEvents) view.addEventListener(type, stop, { passive: true, capture: true });
     const settle = () => {
       if (stopped || !control.isConnected || !control.getClientRects().length) return;
       if (doc.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], dialog[open]')) return;
-      let delta = control.getBoundingClientRect().top - startTop;
-      if (Math.abs(delta) <= 2) return;
-      view.scrollBy(0, delta);
+      const shift = docTop() - anchorTop;
+      if (Math.abs(shift) <= 1) return;
+      const before = view.scrollY;
+      view.scrollBy(0, shift);
+      const missing = shift - (view.scrollY - before);
       // Near the end of the page there may be no room left to scroll down; add the missing room.
-      delta = control.getBoundingClientRect().top - startTop;
-      if (delta > 2) {
-        root.style.paddingBottom = `${(parseFloat(root.style.paddingBottom) || 0) + Math.ceil(delta)}px`;
-        view.scrollBy(0, delta);
+      if (missing > 1) {
+        root.style.paddingBottom = `${(parseFloat(root.style.paddingBottom) || 0) + Math.ceil(missing)}px`;
+        view.scrollBy(0, missing);
       }
+      anchorTop = docTop();
     };
     // ResizeObserver callbacks run after layout and before paint, so the correction lands in the
     // same frame as the change and the control never visibly jumps. Timers remain as a fallback.
@@ -213,7 +215,6 @@ export function installJournalActionStability(doc = document) {
       stopped = true;
       observer?.disconnect();
       html.style.overflowAnchor = previousAnchor;
-      for (const type of userScrollEvents) view.removeEventListener(type, stop, { capture: true });
     };
     activeHold = finish;
     view.setTimeout(() => { settle(); finish(); }, 1500);
