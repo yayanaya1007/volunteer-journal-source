@@ -58,3 +58,8 @@
 .journal-big-validation ol { margin: 0; padding-left: 1.6rem; display: grid; gap: .6rem; font-size: 1.3rem; font-weight: 700; line-height: 1.5; }
 .journal-big-validation button { margin-top: 1rem; width: 100%; min-height: 3rem; border: 0; border-radius: .6rem; background: #dc2626; color: #fff; font-size: 1.2rem; font-weight: 800; cursor: pointer; }
 .journal-big-validation button:hover { background: #b91c1c; }
+
+/* New rows appear below their add button, so the button stays put and the new row is in view. */
+.record-fields > .trip-add-button { display: inline-flex; margin: 0 0 .75rem; }
+.field-grid > .activity-extra-time-row { order: 1; }
+.field-grid > .activity-time-toggle ~ :not(.activity-extra-time-row) { order: 2; }
