@@ -152,24 +152,71 @@ export function installJournalActionStability(doc = document) {
   };
   // When a click inserts or removes content above the pressed control (for example a new
   // trip row above "출장 추가"), keep that control where the user pressed it instead of
-  // letting the page appear to jump. Deliberate navigation (page already scrolled) is left alone.
+  // letting the page appear to jump. The user's own scrolling always wins.
+  let activeHold = null;
+  const holdTarget = target => {
+    // Typing fields are never held: clicking into them must not move anything.
+    if (!target?.closest || target.closest('input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable="true"]')) return null;
+    const control = target.closest('button, [role="checkbox"], [role="radio"], [role="switch"]');
+    if (control) return control;
+    // A label toggles its checkbox; hold the label only for that case.
+    const label = target.closest('label');
+    return label && label.querySelector('[role="checkbox"], [role="radio"], input[type="checkbox"], input[type="radio"]') ? label : null;
+  };
   const keepInPlace = event => {
     const view = doc.defaultView;
-    const control = event.target?.closest?.('button, [role="checkbox"], [role="radio"], [role="switch"], label');
+    // Any new click ends the previous hold, so it never pulls against a later navigation.
+    activeHold?.();
+    const control = holdTarget(event.target);
     if (!view || !control || !control.closest('.workspace, .detail-pane')) return;
-    if (control.closest('[role="dialog"], [role="alertdialog"], dialog, .journal-big-validation, .journal-inline-validation')) return;
-    let startY = view.scrollY;
+    // The calendar deliberately scrolls to its tools; validation boxes offer their own navigation.
+    if (control.closest('[role="dialog"], [role="alertdialog"], dialog, .journal-big-validation, .journal-inline-validation, .month-pane')) return;
+    let stopped = false;
     const startTop = control.getBoundingClientRect().top;
+    const root = control.closest('.workspace') || doc.body;
+    // The browser's own scroll anchoring may pick a different element and move the page by a
+    // different amount; switch it off while the pressed control is held in place.
+    const html = doc.documentElement;
+    const previousAnchor = html.style.overflowAnchor;
+    html.style.overflowAnchor = 'none';
+    // Never fight the user: stop as soon as they scroll themselves.
+    const stop = () => { stopped = true; };
+    const userScrollEvents = ['wheel', 'touchmove', 'keydown'];
+    for (const type of userScrollEvents) view.addEventListener(type, stop, { passive: true, capture: true });
     const settle = () => {
-      if (!control.isConnected || !control.getClientRects().length) return;
-      if (Math.abs(view.scrollY - startY) > 2) return;
+      if (stopped || !control.isConnected || !control.getClientRects().length) return;
       if (doc.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], dialog[open]')) return;
-      const delta = control.getBoundingClientRect().top - startTop;
-      if (Math.abs(delta) > 4) { view.scrollBy(0, delta); startY = view.scrollY; }
+      let delta = control.getBoundingClientRect().top - startTop;
+      if (Math.abs(delta) <= 2) return;
+      view.scrollBy(0, delta);
+      // Near the end of the page there may be no room left to scroll down; add the missing room.
+      delta = control.getBoundingClientRect().top - startTop;
+      if (delta > 2) {
+        root.style.paddingBottom = `${(parseFloat(root.style.paddingBottom) || 0) + Math.ceil(delta)}px`;
+        view.scrollBy(0, delta);
+      }
     };
+    // ResizeObserver callbacks run after layout and before paint, so the correction lands in the
+    // same frame as the change and the control never visibly jumps. Timers remain as a fallback.
+    let observer = null;
+    if (view.ResizeObserver) {
+      observer = new view.ResizeObserver(settle);
+      observer.observe(root);
+      const pane = control.closest('.detail-pane');
+      if (pane) observer.observe(pane);
+    }
     view.requestAnimationFrame(() => view.requestAnimationFrame(settle));
     view.setTimeout(settle, 350);
-    view.setTimeout(settle, 900);
+    const finish = () => {
+      if (activeHold !== finish) return;
+      activeHold = null;
+      stopped = true;
+      observer?.disconnect();
+      html.style.overflowAnchor = previousAnchor;
+      for (const type of userScrollEvents) view.removeEventListener(type, stop, { capture: true });
+    };
+    activeHold = finish;
+    view.setTimeout(() => { settle(); finish(); }, 1500);
   };
 
   doc.addEventListener('mousedown', down, true);
