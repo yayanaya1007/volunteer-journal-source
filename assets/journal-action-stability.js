@@ -264,7 +264,45 @@ export function installJournalActionStability(doc = document) {
     view.setTimeout(check, 0);
   };
 
+  // Deleting a trip or an extra activity time removes a tall row, and everything below used to
+  // snap up in one frame. Slide the following content up over a moment instead (FLIP).
+  const slideAfterRemoval = event => {
+    const view = doc.defaultView;
+    const remove = event.target?.closest?.('button');
+    const row = remove?.closest?.('.trip-edit, .activity-extra-time-row');
+    if (!view || !row || !/삭제/.test(remove.textContent || '')) return;
+    const parent = row.parentElement;
+    if (!parent) return;
+    const followers = [];
+    for (let el = row.nextElementSibling; el; el = el.nextElementSibling) followers.push(el);
+    const before = new Map(followers.map(el => [el, el.getBoundingClientRect().top]));
+    const reduce = view.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const observer = new view.MutationObserver(() => {
+      if (row.isConnected) return;
+      observer.disconnect();
+      if (reduce) return;
+      for (const [el, top] of before) {
+        if (!el.isConnected) continue;
+        const delta = top - el.getBoundingClientRect().top;
+        if (Math.abs(delta) < 2) continue;
+        el.style.transition = 'none';
+        el.style.transform = `translateY(${delta}px)`;
+      }
+      view.requestAnimationFrame(() => {
+        for (const [el] of before) {
+          if (!el.style.transform) continue;
+          el.style.transition = 'transform 250ms ease-out';
+          el.style.transform = '';
+          el.addEventListener('transitionend', () => { el.style.transition = ''; }, { once: true });
+        }
+      });
+    });
+    observer.observe(parent, { childList: true });
+    view.setTimeout(() => observer.disconnect(), 3000);
+  };
+
   doc.addEventListener('mousedown', down, true);
+  doc.addEventListener('click', slideAfterRemoval, true);
   doc.addEventListener('click', click);
   doc.addEventListener('click', keepInPlace, true);
   doc.addEventListener('click', revealNewRow, true);
@@ -276,6 +314,7 @@ export function installJournalActionStability(doc = document) {
   return () => {
     doc.removeEventListener('mousedown', down, true);
     doc.removeEventListener('click', click);
+    doc.removeEventListener('click', slideAfterRemoval, true);
     doc.removeEventListener('click', keepInPlace, true);
     doc.removeEventListener('click', revealNewRow, true);
     doc.removeEventListener('click', showOpenedDate, true);
