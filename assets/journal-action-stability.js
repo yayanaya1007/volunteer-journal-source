@@ -73,10 +73,13 @@ function showInlineValidation(message, target, doc, messages = [message]) {
     });
     box.append(go);
   }
-  row.after(box);
+  // Float the notice under the buttons instead of inserting it into the page, so nothing
+  // below is pushed down when it appears.
+  row.classList.add('journal-actions-with-notice');
+  row.append(box);
   // Remove the notice once the user edits the journal again.
   const pane = doc.querySelector('.detail-pane');
-  const clear = () => { box.remove(); bigBox?.remove(); target?.classList.remove('journal-validation-target'); pane?.removeEventListener('input', clear, true); pane?.removeEventListener('change', clear, true); };
+  const clear = () => { box.remove(); row.classList.remove('journal-actions-with-notice'); bigBox?.remove(); target?.classList.remove('journal-validation-target'); pane?.removeEventListener('input', clear, true); pane?.removeEventListener('change', clear, true); };
   pane?.addEventListener('input', clear, true);
   pane?.addEventListener('change', clear, true);
   return true;
@@ -183,11 +186,62 @@ export function installJournalActionStability(doc = document) {
     const html = doc.documentElement;
     const previousAnchor = html.style.overflowAnchor;
     html.style.overflowAnchor = 'none';
+    // Everything else that is on screen: remember where it is so that, when a click pushes it
+    // down or pulls it up (a new trip, a validation notice), it glides there instead of snapping.
+    const reduceMotion = view.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const blocks = () => [...doc.querySelectorAll('.detail-pane .record-fields > :not(.field-grid), .detail-pane .record-fields > .field-grid > *, .detail-pane .journal-source-column > *, .detail-pane .journal-source-column > * > *, .detail-pane .journal-review-heading, .detail-pane .source-picker')];
+    const onScreen = el => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < view.innerHeight; };
+    // Current (possibly mid-animation) vertical offset applied by a glide.
+    const shiftOf = el => { const m = view.getComputedStyle(el).transform; return m && m !== 'none' ? new view.DOMMatrixReadOnly(m).m42 : 0; };
+    // Where each block sits relative to the pressed control, without any glide offset. Measured
+    // from the control, so scrolling and the hold that keeps the control still never count as
+    // content moving; only real pushes and pulls below it do.
+    const layoutTop = el => el.getBoundingClientRect().top - control.getBoundingClientRect().top - shiftOf(el);
+    // Only what lies below the pressed control is moved by these clicks; leave the rest alone.
+    const controlTop = control.getBoundingClientRect().top;
+    const below = el => el.getBoundingClientRect().top > controlTop;
+    const placed = new Map(blocks().filter(el => onScreen(el) && below(el)).map(el => [el, layoutTop(el)]));
+    const known = new Set(blocks());
+    const glide = () => {
+      if (reduceMotion) return;
+      const moved = [];
+      for (const [el, before] of placed) {
+        if (!el.isConnected || el.contains(control)) continue;
+        // A block inside one that is already gliding moves with it; don't double the motion.
+        if (moved.some(parent => parent.contains(el))) { placed.set(el, layoutTop(el)); continue; }
+        const now = layoutTop(el);
+        const jump = now - before;
+        placed.set(el, now);
+        if (Math.abs(jump) < 3) continue;
+        // Start from where the block was just painted and slide to its new place.
+        el.style.transition = 'none';
+        el.style.transform = `translateY(${shiftOf(el) - jump}px)`;
+        moved.push(el);
+      }
+      for (const el of blocks()) {
+        if (known.has(el)) continue;
+        known.add(el);
+        if (!onScreen(el) || el.classList.contains('journal-inline-validation')) continue;
+        el.style.transition = 'none';
+        el.style.opacity = '0';
+        moved.push(el);
+        placed.set(el, layoutTop(el));
+      }
+      if (!moved.length) return;
+      view.requestAnimationFrame(() => view.requestAnimationFrame(() => {
+        for (const el of moved) {
+          el.style.transition = 'transform 220ms ease-out, opacity 220ms ease-out';
+          el.style.transform = '';
+          el.style.opacity = '';
+          el.addEventListener('transitionend', () => { el.style.transition = ''; }, { once: true });
+        }
+      }));
+    };
     const settle = () => {
       if (stopped || !control.isConnected || !control.getClientRects().length) return;
       if (doc.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], dialog[open]')) return;
       const shift = docTop() - anchorTop;
-      if (Math.abs(shift) <= 1) return;
+      if (Math.abs(shift) <= 1) { glide(); return; }
       const before = view.scrollY;
       view.scrollBy(0, shift);
       const missing = shift - (view.scrollY - before);
@@ -197,6 +251,7 @@ export function installJournalActionStability(doc = document) {
         view.scrollBy(0, missing);
       }
       anchorTop = docTop();
+      glide();
     };
     // ResizeObserver callbacks run after layout and before paint, so the correction lands in the
     // same frame as the change and the control never visibly jumps. Timers remain as a fallback.
