@@ -220,9 +220,53 @@ export function installJournalActionStability(doc = document) {
     view.setTimeout(() => { settle(); finish(); }, 1500);
   };
 
+  // After adding a row below its add button, gently bring the new row into view if it landed
+  // below the screen (for example the second trip under the first one).
+  const revealNewRow = event => {
+    const view = doc.defaultView;
+    const add = event.target?.closest?.('.trip-add-button, .activity-time-toggle');
+    if (!view || !add) return;
+    const rows = add.classList.contains('trip-add-button') ? '.trip-edit' : '.activity-extra-time-row';
+    const before = add.closest('.record-fields, .field-grid')?.querySelectorAll(rows).length ?? 0;
+    view.setTimeout(() => {
+      const all = add.closest('.record-fields, .field-grid')?.querySelectorAll(rows) || [];
+      if (all.length <= before) return;
+      const row = all[all.length - 1];
+      const rect = row.getBoundingClientRect();
+      if (rect.bottom > view.innerHeight) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }, 120);
+  };
+
+  // Opening another date from the calendar: if the user is far down the previous (longer)
+  // journal, the new date's journal would be drawn above the screen and look like nothing
+  // opened. Bring the top of the newly opened journal into view.
+  const showOpenedDate = event => {
+    const view = doc.defaultView;
+    const day = event.target?.closest?.('.calendar button');
+    if (!view || !day) return;
+    const heading = () => doc.querySelector('.detail-pane h2, .detail-pane h1')?.textContent || '';
+    const before = heading();
+    let tries = 0;
+    const check = () => {
+      const pane = doc.querySelector('.detail-pane');
+      if (!pane) return;
+      if (heading() === before) { if (++tries < 15) view.setTimeout(check, 40); return; }
+      releaseBottom();
+      const rect = pane.getBoundingClientRect();
+      if (rect.top < 0 || rect.top > view.innerHeight * 0.6) {
+        const notice = doc.querySelector('.journal-sticky-notice');
+        const offset = (notice ? notice.getBoundingClientRect().height : 0) + 16;
+        view.scrollTo({ top: Math.max(0, rect.top + view.scrollY - offset), behavior: 'auto' });
+      }
+    };
+    view.setTimeout(check, 0);
+  };
+
   doc.addEventListener('mousedown', down, true);
   doc.addEventListener('click', click);
   doc.addEventListener('click', keepInPlace, true);
+  doc.addEventListener('click', revealNewRow, true);
+  doc.addEventListener('click', showOpenedDate, true);
   doc.addEventListener('pointerdown', preserveBottom, true);
   doc.addEventListener('wheel', releaseBottom, {passive:true});
   doc.addEventListener('touchmove', releaseBottom, {passive:true});
@@ -231,6 +275,8 @@ export function installJournalActionStability(doc = document) {
     doc.removeEventListener('mousedown', down, true);
     doc.removeEventListener('click', click);
     doc.removeEventListener('click', keepInPlace, true);
+    doc.removeEventListener('click', revealNewRow, true);
+    doc.removeEventListener('click', showOpenedDate, true);
     doc.removeEventListener('pointerdown', preserveBottom, true);
     doc.removeEventListener('wheel', releaseBottom);
     doc.removeEventListener('touchmove', releaseBottom);
