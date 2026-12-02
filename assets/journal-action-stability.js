@@ -233,7 +233,9 @@ export function installJournalActionStability(doc = document) {
       if (all.length <= before) return;
       const row = all[all.length - 1];
       const rect = row.getBoundingClientRect();
-      if (rect.bottom > view.innerHeight) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      // Move the page only when the new row would be invisible; if its top already shows,
+      // leave the page still so nothing appears to jump.
+      if (rect.top > view.innerHeight - 60) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }, 120);
   };
 
