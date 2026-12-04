@@ -6,19 +6,6 @@
 // notes (~49 × 2). All trips of a day share one cell, so trip text is counted together.
 export const TEXT_LIMITS = { details: 110, notes: 90, tripPlace: 40, tripPurpose: 55 };
 
-// On a day without trips (and so without a trip photo) the empty trip row of the form is lowered
-// to its header height and the activity details row grows by exactly the same amount, so the
-// page keeps its height: 6534 → 2679 HWPUNIT frees 3855 (about 3 more lines of ~29 characters).
-export const EMPTY_TRIP_ROW_HEIGHT = 2679;
-export const TRIP_ROW_HEIGHT = 6534;
-export const ROOMY_DETAILS_LIMIT = 190;
-
-export const hasRoomForDetails = (record, hasDayPhoto = false) => !record?.trips?.length && !hasDayPhoto;
-
-export function textLimit(key, record, hasDayPhoto = false) {
-  return key === 'details' && hasRoomForDetails(record, hasDayPhoto) ? ROOMY_DETAILS_LIMIT : TEXT_LIMITS[key];
-}
-
 const LABELS = {
   details: '활동내용이',
   notes: '특이사항이',
@@ -40,13 +27,11 @@ export function lengthNotice(key, length, limit = TEXT_LIMITS[key]) {
   return `${LABELS[key]} 너무 깁니다(${length}자 / 최대 ${limit}자). ‘자동 줄이기’를 누르거나 직접 줄여 주세요.`;
 }
 
-// hasDayPhoto defaults to true so that, when unknown, the smaller (safe) limit applies.
-export function lengthNotices(record, hasDayPhoto = true) {
+export function lengthNotices(record) {
   const notices = [];
   for (const key of Object.keys(TEXT_LIMITS)) {
     const length = textLength(limitedText(record, key));
-    const limit = textLimit(key, record, hasDayPhoto);
-    if (length > limit) notices.push(lengthNotice(key, length, limit));
+    if (length > TEXT_LIMITS[key]) notices.push(lengthNotice(key, length));
   }
   return notices;
 }
