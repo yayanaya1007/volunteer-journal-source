@@ -6,6 +6,37 @@
 // notes (~49 × 2). All trips of a day share one cell, so trip text is counted together.
 export const TEXT_LIMITS = { details: 110, notes: 90, tripPlace: 40, tripPurpose: 55 };
 
+// On a day without trips (and so without a trip photo) long activity details may borrow height
+// from the empty trip row: the details row grows and the trip row shrinks by the same amount, so
+// the page keeps its height. At most 6534 → 2679 HWPUNIT (3855, about 3 more lines).
+export const EMPTY_TRIP_ROW_HEIGHT = 2679;
+export const TRIP_ROW_HEIGHT = 6534;
+export const ROOMY_DETAILS_LIMIT = 190;
+
+export const hasRoomForDetails = (record, hasDayPhoto = false) => !record?.trips?.length && !hasDayPhoto;
+
+// About 29 characters fit on one 10pt line of the details cell, 4 lines fit normally, and each
+// extra line needs 1000 HWPUNIT (10pt at 100% line spacing).
+const DETAIL_CHARS_PER_LINE = 29;
+const DETAIL_BASE_LINES = 4;
+const DETAIL_LINE_HEIGHT = 1000;
+
+// How much taller the details row must be for this day's text. Zero normally, so the form keeps
+// its usual heights; only long details on a day without trips borrow height from the empty trip
+// row, exactly as much as is needed and never more than that row can give.
+export function detailsExtraHeight(record, hasDayPhoto = false) {
+  if (!hasRoomForDetails(record, hasDayPhoto)) return 0;
+  const length = textLength(record?.details);
+  if (length <= TEXT_LIMITS.details) return 0;
+  const lines = Math.ceil(length / DETAIL_CHARS_PER_LINE);
+  const extra = Math.max(1, lines - DETAIL_BASE_LINES) * DETAIL_LINE_HEIGHT + 200;
+  return Math.min(TRIP_ROW_HEIGHT - EMPTY_TRIP_ROW_HEIGHT, extra);
+}
+
+export function textLimit(key, record, hasDayPhoto = false) {
+  return key === 'details' && hasRoomForDetails(record, hasDayPhoto) ? ROOMY_DETAILS_LIMIT : TEXT_LIMITS[key];
+}
+
 const LABELS = {
   details: '활동내용이',
   notes: '특이사항이',
@@ -27,11 +58,13 @@ export function lengthNotice(key, length, limit = TEXT_LIMITS[key]) {
   return `${LABELS[key]} 너무 깁니다(${length}자 / 최대 ${limit}자). ‘자동 줄이기’를 누르거나 직접 줄여 주세요.`;
 }
 
-export function lengthNotices(record) {
+// hasDayPhoto defaults to true so that, when unknown, the smaller (safe) limit applies.
+export function lengthNotices(record, hasDayPhoto = true) {
   const notices = [];
   for (const key of Object.keys(TEXT_LIMITS)) {
     const length = textLength(limitedText(record, key));
-    if (length > TEXT_LIMITS[key]) notices.push(lengthNotice(key, length));
+    const limit = textLimit(key, record, hasDayPhoto);
+    if (length > limit) notices.push(lengthNotice(key, length, limit));
   }
   return notices;
 }
