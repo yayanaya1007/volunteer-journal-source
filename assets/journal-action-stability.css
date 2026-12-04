@@ -29,20 +29,17 @@
 .journal-review-heading { font-size: 1rem; font-weight: 600; margin: 0 0 .75rem; }
 .journal-source-column, .record-grid > .record-fields { min-width: 0; }
 .journal-source-column > .source-view { position: static; }
-/* "이 날짜 선택 해제" and the three buttons below it share one larger size; width fits the text. */
-.journal-review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: 0 0 .6rem; }
+.journal-review-actions { max-width: 28rem; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .72fr) minmax(0, 1.16fr); gap: .3rem; margin: 0 0 .5rem; }
 .journal-source-column > .source-view + .journal-trip-photos { margin-top: .75rem; }
-.journal-review-actions > button, .daily-date-actions > button { flex: 0 0 auto; width: auto; height: 2.5rem; min-height: 2.5rem; padding: 0 .9rem; font-size: 1.125rem; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.journal-review-actions > button { min-width: 0; height: auto; min-height: 2.5rem; padding: .35rem .25rem; font-size: .8125rem; line-height: 1.25; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
 .journal-review-actions > button > svg { display: none; }
 .journal-trip-photos { min-width: 0; }
 .journal-trip-photos .photo-header { flex-wrap: wrap; margin: 0 0 .75rem; }
 .journal-trip-photos .photo-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
 .journal-no-record { display: flex; flex-direction: column; gap: 1rem; }
 .journal-no-record > .empty-record { order: -1; }
-/* Show the whole original page as before: no height limit and no scrolling inside the preview,
-   which left pages cut off and shifted when the inner scroll position stayed put. */
 @media (min-width: 1101px) {
-  .journal-source-column > .source-view { max-height: none; overflow: hidden; }
+  .journal-source-column > .source-view { max-height: calc(100dvh - 5rem); overflow: auto; }
 }
 
 .journal-undated-photos { margin-top: 1rem; }
@@ -70,27 +67,3 @@
 /* The confirm notice floats under its buttons so it never pushes the journal down. */
 .journal-actions-with-notice { position: relative; }
 .journal-actions-with-notice > .journal-inline-validation { position: absolute; top: calc(100% + .35rem); left: 0; z-index: 20; width: min(28rem, 100%); margin: 0; box-shadow: 0 10px 28px #0000002e; }
-
-.journal-big-validation li { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; }
-.journal-big-validation li > span { flex: 1 1 12rem; }
-.journal-big-validation .journal-validation-item-go { margin: 0; width: auto; min-height: 2.4rem; padding: .3rem .8rem; border: 2px solid #dc2626; border-radius: .5rem; background: #fff; color: #b91c1c; font-size: 1.05rem; font-weight: 800; }
-.journal-big-validation .journal-validation-item-go:hover { background: #fef2f2; }
-
-.journal-actions-with-notice > .journal-inline-validation { display: grid; gap: .5rem; max-height: min(60vh, 26rem); overflow: auto; }
-.journal-inline-validation-item { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; }
-.journal-inline-validation-item + .journal-inline-validation-item { border-top: 1px solid #fecaca; padding-top: .5rem; }
-.journal-inline-validation .journal-inline-validation-item button { flex: 0 0 auto; width: auto; min-height: 2.4rem; }
-
-/* Stay above the floating "활동일지 앱 설치" button (z-index 50) so the move buttons can be pressed. */
-.journal-actions-with-notice { z-index: 60; }
-.journal-actions-with-notice > .journal-inline-validation { z-index: 60; }
-
-/* Character count under long text fields; red with a shorten button when over the form's room. */
-.text-length-counter { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .4rem .6rem; margin-top: .3rem; color: #64748b; font-size: .85rem; }
-.text-length-counter.over { color: #b91c1c; font-weight: 700; }
-.text-length-counter button { min-height: 2.2rem; padding: .25rem .75rem; border: 2px solid #b91c1c; border-radius: .45rem; background: #fff; color: #b91c1c; font: inherit; font-weight: 800; cursor: pointer; }
-.trip-length-counters { display: grid; gap: .2rem; margin: -.25rem 0 .75rem; }
-
-/* The calendar moves down to make room for the sticky error notice; glide instead of jumping. */
-main .month-pane { transition: top 220ms ease-out; }
-@media (prefers-reduced-motion: reduce) { main .month-pane { transition: none; } }
