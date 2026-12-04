@@ -81,3 +81,9 @@
 /* Stay above the floating "활동일지 앱 설치" button (z-index 50) so the move buttons can be pressed. */
 .journal-actions-with-notice { z-index: 60; }
 .journal-actions-with-notice > .journal-inline-validation { z-index: 60; }
+
+/* Character count under long text fields; red with a shorten button when over the form's room. */
+.text-length-counter { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .4rem .6rem; margin-top: .3rem; color: #64748b; font-size: .85rem; }
+.text-length-counter.over { color: #b91c1c; font-weight: 700; }
+.text-length-counter button { min-height: 2.2rem; padding: .25rem .75rem; border: 2px solid #b91c1c; border-radius: .45rem; background: #fff; color: #b91c1c; font: inherit; font-weight: 800; cursor: pointer; }
+.trip-length-counters { display: grid; gap: .2rem; margin: -.25rem 0 .75rem; }

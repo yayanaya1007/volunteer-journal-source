@@ -133,7 +133,12 @@ function findValidationTarget(message, doc = document) {
     label.querySelector('span')?.textContent.trim().startsWith(name))?.querySelector('input, textarea, select, button');
   const button = text => [...pane.querySelectorAll('button')].find(node => node.textContent.includes(text));
   let target;
-  if (message.includes('활동유형을 하나 이상')) target = pane.querySelector('.activity-types [role="checkbox"]');
+  // Text too long for one page of the form.
+  if (/^활동내용이 너무 깁니다/.test(message)) target = field('활동내용');
+  else if (/^특이사항이 너무 깁니다/.test(message)) target = field('특이사항');
+  else if (/^출장지가 너무 깁니다/.test(message)) target = [...pane.querySelectorAll('.trip-edit')].map(trip => trip.querySelectorAll('textarea')[0]).filter(Boolean).sort((a, b) => b.value.length - a.value.length)[0];
+  else if (/^출장목적이 너무 깁니다/.test(message)) target = [...pane.querySelectorAll('.trip-edit')].map(trip => trip.querySelectorAll('textarea')[1]).filter(Boolean).sort((a, b) => b.value.length - a.value.length)[0];
+  else if (message.includes('활동유형을 하나 이상')) target = pane.querySelector('.activity-types [role="checkbox"]');
   else if (message.includes('세부활동 구분')) target = pane.querySelector('.journal-detail-categories input[type="checkbox"]');
   else if (message.includes('활동일자')) target = pane.querySelector('.recognized-date input');
   else if (message.includes('활동가 이름을 확인')) target = pane.querySelector('[role="checkbox"]');
