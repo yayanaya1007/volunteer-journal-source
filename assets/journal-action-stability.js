@@ -326,25 +326,6 @@ export function installJournalActionStability(doc = document) {
     view.setTimeout(() => { settle(); finish(); }, 1500);
   };
 
-  // After adding a row below its add button, gently bring the new row into view if it landed
-  // below the screen (for example the second trip under the first one).
-  const revealNewRow = event => {
-    const view = doc.defaultView;
-    const add = event.target?.closest?.('.trip-add-button, .activity-time-toggle');
-    if (!view || !add) return;
-    const rows = add.classList.contains('trip-add-button') ? '.trip-edit' : '.activity-extra-time-row';
-    const before = add.closest('.record-fields, .field-grid')?.querySelectorAll(rows).length ?? 0;
-    view.setTimeout(() => {
-      const all = add.closest('.record-fields, .field-grid')?.querySelectorAll(rows) || [];
-      if (all.length <= before) return;
-      const row = all[all.length - 1];
-      const rect = row.getBoundingClientRect();
-      // Move the page only when the new row would be invisible; if its top already shows,
-      // leave the page still so nothing appears to jump.
-      if (rect.top > view.innerHeight - 60) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }, 120);
-  };
-
   // Opening another date from the calendar: if the user is far down the previous (longer)
   // journal, the new date's journal would be drawn above the screen and look like nothing
   // opened. Bring the top of the newly opened journal into view.
@@ -451,7 +432,7 @@ export function installJournalActionStability(doc = document) {
   doc.addEventListener('click', slideAfterRemoval, true);
   doc.addEventListener('click', click);
   doc.addEventListener('click', keepInPlace, true);
-  doc.addEventListener('click', revealNewRow, true);
+  // New rows are not scrolled into view any more: moving the page on its own read as a jump.
   doc.addEventListener('click', showOpenedDate, true);
   doc.addEventListener('pointerdown', preserveBottom, true);
   doc.addEventListener('wheel', releaseBottom, {passive:true});
@@ -466,7 +447,6 @@ export function installJournalActionStability(doc = document) {
     doc.removeEventListener('click', pressClicked, true);
     doc.removeEventListener('pointerup', pressEnd, true);
     doc.removeEventListener('click', keepInPlace, true);
-    doc.removeEventListener('click', revealNewRow, true);
     doc.removeEventListener('click', showOpenedDate, true);
     doc.removeEventListener('pointerdown', preserveBottom, true);
     doc.removeEventListener('wheel', releaseBottom);
