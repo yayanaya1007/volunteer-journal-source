@@ -84,3 +84,21 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
   }
 }
+
+.field textarea.journal-place-input,
+.bulk-field textarea.journal-place-input {
+  box-sizing: border-box;
+  field-sizing: content;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  resize: none;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.preview-grid > .journal-place-value {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

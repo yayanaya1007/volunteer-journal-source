@@ -17,6 +17,29 @@ export function applyCommonActivityPlaces(placesByDate, dates, place) {
   return { ...placesByDate, ...Object.fromEntries(dates.map(date => [date, place.trim()])) };
 }
 
+export function ActivityPlaceInput({ React, value, onChange, ...attributes }) {
+  const ref = React.useRef(null);
+  React.useLayoutEffect(() => {
+    if (CSS.supports('field-sizing', 'content')) return;
+    const field = ref.current;
+    const fit = () => {
+      field.style.height = 'auto';
+      const border = field.offsetHeight - field.clientHeight;
+      field.style.height = (field.scrollHeight + border) + 'px';
+    };
+    fit();
+    let lastWidth = field.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (lastWidth === field.clientWidth) return;
+      lastWidth = field.clientWidth;
+      fit();
+    });
+    observer.observe(field);
+    return () => observer.disconnect();
+  }, [value]);
+  return React.createElement('textarea', { ...attributes, ref, className: 'journal-place-input', rows: 1, wrap: 'soft', value, onChange });
+}
+
 // Keep raw input separate from the normalized value so spaces survive each keystroke.
 function ActivityPlacePicker({ React, legend, value, onChange, options, prefix }) {
   const h = React.createElement;
@@ -38,8 +61,8 @@ function ActivityPlacePicker({ React, legend, value, onChange, options, prefix }
   };
   return h('fieldset', { className: 'bulk-place-picker' }, h('legend', null, legend),
     h('div', { className: 'bulk-place-options' }, ...options.map(label => h('label', { key: label }, h('input', { type: 'checkbox', 'aria-label': `${prefix}${label} 활동장소`, checked: label === '마을회관' ? draft.hallEnabled : draft.fixed.includes(label), onChange: event => change(label === '마을회관' ? { ...draft, hallEnabled: event.target.checked } : { ...draft, fixed: event.target.checked ? [...draft.fixed, label] : draft.fixed.filter(item => item !== label) }) }), label))),
-    draft.hallEnabled && h('label', { className: 'bulk-field' }, h('span', null, `${prefix}마을회관 이름`), h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } }, h('input', { type: 'text', 'aria-label': `${prefix}마을회관 앞에 들어갈 마을 이름`, placeholder: '예: 신교리', value: draft.hallName, onChange: event => change({ ...draft, hallName: event.target.value }) }), h('span', { style: { whiteSpace: 'nowrap' } }, '마을회관'))),
-    h('label', { className: 'bulk-field' }, h('span', null, `${prefix}다른 장소 직접 입력`), h('input', { type: 'text', value: draft.custom, onChange: event => change({ ...draft, custom: event.target.value }) })),
+    draft.hallEnabled && h('label', { className: 'bulk-field' }, h('span', null, `${prefix}마을회관 이름`), h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } }, h(ActivityPlaceInput, { React, 'aria-label': `${prefix}마을회관 앞에 들어갈 마을 이름`, placeholder: '예: 신교리', value: draft.hallName, onChange: event => change({ ...draft, hallName: event.target.value }) }), h('span', { style: { whiteSpace: 'nowrap' } }, '마을회관'))),
+    h('label', { className: 'bulk-field' }, h('span', null, `${prefix}다른 장소 직접 입력`), h(ActivityPlaceInput, { React, value: draft.custom, onChange: event => change({ ...draft, custom: event.target.value }) })),
     !prefix && h('p', { className: 'bulk-help' }, '장소를 선택하거나 직접 입력한 뒤 ‘전체 적용하기’를 누르면 현재 선택한 날짜에 적용됩니다.'));
 }
 
