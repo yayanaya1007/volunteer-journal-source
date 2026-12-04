@@ -29,10 +29,10 @@
 .journal-review-heading { font-size: 1rem; font-weight: 600; margin: 0 0 .75rem; }
 .journal-source-column, .record-grid > .record-fields { min-width: 0; }
 .journal-source-column > .source-view { position: static; }
-/* Same size as the "이 날짜 선택 해제" button just above: 16px text, 32px tall, width to fit. */
+/* "이 날짜 선택 해제" and the three buttons below it share one larger size; width fits the text. */
 .journal-review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: 0 0 .6rem; }
 .journal-source-column > .source-view + .journal-trip-photos { margin-top: .75rem; }
-.journal-review-actions > button { flex: 0 0 auto; width: auto; height: 2rem; min-height: 2rem; padding: 0 .75rem; font-size: 1rem; font-weight: 400; line-height: 1.2; white-space: nowrap; }
+.journal-review-actions > button, .daily-date-actions > button { flex: 0 0 auto; width: auto; height: 2.5rem; min-height: 2.5rem; padding: 0 .9rem; font-size: 1.125rem; font-weight: 600; line-height: 1.2; white-space: nowrap; }
 .journal-review-actions > button > svg { display: none; }
 .journal-trip-photos { min-width: 0; }
 .journal-trip-photos .photo-header { flex-wrap: wrap; margin: 0 0 .75rem; }
