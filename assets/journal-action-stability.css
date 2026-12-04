@@ -67,3 +67,17 @@
 /* The confirm notice floats under its buttons so it never pushes the journal down. */
 .journal-actions-with-notice { position: relative; }
 .journal-actions-with-notice > .journal-inline-validation { position: absolute; top: calc(100% + .35rem); left: 0; z-index: 20; width: min(28rem, 100%); margin: 0; box-shadow: 0 10px 28px #0000002e; }
+
+.journal-big-validation li { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; }
+.journal-big-validation li > span { flex: 1 1 12rem; }
+.journal-big-validation .journal-validation-item-go { margin: 0; width: auto; min-height: 2.4rem; padding: .3rem .8rem; border: 2px solid #dc2626; border-radius: .5rem; background: #fff; color: #b91c1c; font-size: 1.05rem; font-weight: 800; }
+.journal-big-validation .journal-validation-item-go:hover { background: #fef2f2; }
+
+.journal-actions-with-notice > .journal-inline-validation { display: grid; gap: .5rem; max-height: min(60vh, 26rem); overflow: auto; }
+.journal-inline-validation-item { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; }
+.journal-inline-validation-item + .journal-inline-validation-item { border-top: 1px solid #fecaca; padding-top: .5rem; }
+.journal-inline-validation .journal-inline-validation-item button { flex: 0 0 auto; width: auto; min-height: 2.4rem; }
+
+/* Stay above the floating "활동일지 앱 설치" button (z-index 50) so the move buttons can be pressed. */
+.journal-actions-with-notice { z-index: 60; }
+.journal-actions-with-notice > .journal-inline-validation { z-index: 60; }

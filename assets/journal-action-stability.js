@@ -19,6 +19,13 @@ if (typeof document !== 'undefined') {
 }
 
 // A large warning in the empty space under the original journal, readable without zooming.
+function goToValidationTarget(target) {
+  if (!target?.isConnected) return;
+  target.scrollIntoView({ block: 'center', behavior: 'auto' });
+  // A time input seeds a default on focus, so it is only scrolled to, never focused.
+  if (target.type !== 'time') target.focus({ preventScroll: true });
+}
+
 function showSourceColumnWarning(messages, target, doc) {
   for (const old of doc.querySelectorAll('.journal-big-validation')) old.remove();
   const column = doc.querySelector('.detail-pane .journal-source-column');
@@ -31,7 +38,23 @@ function showSourceColumnWarning(messages, target, doc) {
   const list = doc.createElement('ol');
   for (const message of messages) {
     const item = doc.createElement('li');
-    item.textContent = message;
+    const text = doc.createElement('span');
+    text.textContent = message;
+    item.append(text);
+    // Every listed item can be reached directly, not only the first one.
+    if (findValidationTarget(message, doc)) {
+      const go = doc.createElement('button');
+      go.type = 'button';
+      go.className = 'journal-validation-item-go';
+      go.textContent = '이 칸으로 이동';
+      go.addEventListener('click', () => {
+        const itemTarget = findValidationTarget(message, doc);
+        for (const old of doc.querySelectorAll('.journal-validation-target')) old.classList.remove('journal-validation-target');
+        itemTarget?.classList.add('journal-validation-target');
+        goToValidationTarget(itemTarget);
+      });
+      item.append(go);
+    }
     list.append(item);
   }
   box.append(title, list);
@@ -39,10 +62,7 @@ function showSourceColumnWarning(messages, target, doc) {
     const go = doc.createElement('button');
     go.type = 'button';
     go.textContent = '빠진 항목으로 이동';
-    go.addEventListener('click', () => {
-      target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      if (target.type !== 'time') target.focus({ preventScroll: true });
-    });
+    go.addEventListener('click', () => goToValidationTarget(target));
     box.append(go);
   }
   column.append(box);
@@ -59,19 +79,26 @@ function showInlineValidation(message, target, doc, messages = [message]) {
   const box = doc.createElement('div');
   box.className = 'journal-inline-validation';
   box.setAttribute('role', 'alert');
-  const text = doc.createElement('p');
-  text.textContent = message;
-  box.append(text);
-  if (target) {
-    const go = doc.createElement('button');
-    go.type = 'button';
-    go.textContent = '빠진 항목으로 이동';
-    go.addEventListener('click', () => {
-      target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      if (target.type !== 'time') target.focus({ preventScroll: true });
-      box.remove();
-    });
-    box.append(go);
+  // List every item that needs checking, each with its own move button.
+  for (const itemMessage of [...new Set(messages.length ? messages : [message])]) {
+    const line = doc.createElement('div');
+    line.className = 'journal-inline-validation-item';
+    const text = doc.createElement('p');
+    text.textContent = itemMessage;
+    line.append(text);
+    if (findValidationTarget(itemMessage, doc)) {
+      const go = doc.createElement('button');
+      go.type = 'button';
+      go.textContent = '이 칸으로 이동';
+      go.addEventListener('click', () => {
+        const itemTarget = findValidationTarget(itemMessage, doc);
+        for (const old of doc.querySelectorAll('.journal-validation-target')) old.classList.remove('journal-validation-target');
+        itemTarget?.classList.add('journal-validation-target');
+        goToValidationTarget(itemTarget);
+      });
+      line.append(go);
+    }
+    box.append(line);
   }
   // Float the notice under the buttons instead of inserting it into the page, so nothing
   // below is pushed down when it appears.
@@ -87,9 +114,10 @@ function showInlineValidation(message, target, doc, messages = [message]) {
 
 // Validation keeps the page where the user pressed the button and explains what is missing there.
 // Moving to the missing item is offered as a button instead of jumping automatically.
-export function focusJournalValidation(message, doc = document, messages = [message]) {
+// The field or button a validation message is about, or undefined when there is none.
+function findValidationTarget(message, doc = document) {
   const pane = doc.querySelector('.detail-pane');
-  if (!pane) return false;
+  if (!pane) return undefined;
   const field = name => [...pane.querySelectorAll('label.field')].find(label =>
     label.querySelector('span')?.textContent.trim().startsWith(name))?.querySelector('input, textarea, select, button');
   const button = text => [...pane.querySelectorAll('button')].find(node => node.textContent.includes(text));
@@ -101,6 +129,7 @@ export function focusJournalValidation(message, doc = document, messages = [mess
   else if (message.includes('활동가 이름')) target = field('활동가 성명');
   else if (message.includes('활동 내용 또는 출장 목적')) target = field('활동내용');
   else if (message.includes('출장 내역을 한 줄')) target = button('출장 추가');
+  else if (message.includes('출장 내역이 남아')) target = pane.querySelector('.trip-edit button') || pane.querySelector('.trip-edit textarea');
   else if (message.includes('출장 장소와 목적')) target = [...pane.querySelectorAll('.trip-edit textarea')].find(input => !input.value.trim());
   else if (message.includes('출장 시간') || message.includes('출장시간')) target = [...pane.querySelectorAll('.trip-edit input[type="time"]')].find(input => !input.value) || pane.querySelector('.trip-edit input[type="time"]');
   else if (message.includes('활동유형 기타')) target = pane.querySelector('.activity-type-other-input');
@@ -110,7 +139,18 @@ export function focusJournalValidation(message, doc = document, messages = [mess
       !input.closest('.trip-edit') && input.value.startsWith('00:') &&
       input.closest('label')?.querySelector('span')?.textContent.includes('종료시간'));
   }
+  else if (/^(.+?) 칸에 (?:수량|인원|건수)/.test(message)) {
+    // Activity count notices, e.g. "상담 인원 칸에 수량(명)을 입력해 주세요."
+    const name = message.match(/^(.+?) 칸에/)[1].trim();
+    target = [...pane.querySelectorAll('label.field')].find(label => label.querySelector('span')?.textContent.trim().startsWith(name))?.querySelector('input');
+  }
   else if (message.includes('활동시간') || message.includes('시작·종료 시간')) target = [...pane.querySelectorAll('input[type="time"]')].find(input => !input.closest('.trip-edit') && !input.value) || field('시작시간');
+  return target;
+}
+
+export function focusJournalValidation(message, doc = document, messages = [message]) {
+  if (!doc.querySelector('.detail-pane')) return false;
+  const target = findValidationTarget(message, doc);
   // A time input seeds a default on focus, so validation never focuses it here.
   return showInlineValidation(message, target, doc, messages) || Boolean(target);
 }
