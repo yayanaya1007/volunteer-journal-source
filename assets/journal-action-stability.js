@@ -229,7 +229,8 @@ export function installJournalActionStability(doc = document) {
     const control = holdTarget(event.target);
     if (!view || !control || !control.closest('.workspace, .detail-pane')) return;
     // The calendar deliberately scrolls to its tools; validation boxes offer their own navigation.
-    if (control.closest('[role="dialog"], [role="alertdialog"], dialog, .journal-big-validation, .journal-inline-validation, .month-pane')) return;
+    // The original journal view manages its own pages and scrolling; leave it alone.
+    if (control.closest('[role="dialog"], [role="alertdialog"], dialog, .journal-big-validation, .journal-inline-validation, .month-pane, .journal-source-column, .source-view, .source-picker')) return;
     let stopped = false;
     // Track the control's position in the document, not on screen. Content inserted or removed
     // above it changes that position; the user's own scrolling (including a finger's tiny drag
@@ -245,7 +246,8 @@ export function installJournalActionStability(doc = document) {
     // Everything else that is on screen: remember where it is so that, when a click pushes it
     // down or pulls it up (a new trip, a validation notice), it glides there instead of snapping.
     const reduceMotion = view.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const blocks = () => [...doc.querySelectorAll('.detail-pane .record-fields > :not(.field-grid), .detail-pane .record-fields > .field-grid > *, .detail-pane .journal-source-column > *, .detail-pane .journal-source-column > * > *, .detail-pane .journal-review-heading, .detail-pane .source-picker')];
+    // The original journal column (left) is never animated: its preview positions pictures itself.
+    const blocks = () => [...doc.querySelectorAll('.detail-pane .record-fields > :not(.field-grid), .detail-pane .record-fields > .field-grid > *')];
     const onScreen = el => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < view.innerHeight; };
     // Current (possibly mid-animation) vertical offset applied by a glide.
     const shiftOf = el => { const m = view.getComputedStyle(el).transform; return m && m !== 'none' ? new view.DOMMatrixReadOnly(m).m42 : 0; };
