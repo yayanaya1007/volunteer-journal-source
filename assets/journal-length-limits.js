@@ -6,14 +6,32 @@
 // notes (~49 × 2). All trips of a day share one cell, so trip text is counted together.
 export const TEXT_LIMITS = { details: 110, notes: 90, tripPlace: 40, tripPurpose: 55 };
 
-// On a day without trips (and so without a trip photo) the empty trip row of the form is lowered
-// to its header height and the activity details row grows by exactly the same amount, so the
-// page keeps its height: 6534 → 2679 HWPUNIT frees 3855 (about 3 more lines of ~29 characters).
+// On a day without trips (and so without a trip photo) long activity details may borrow height
+// from the empty trip row: the details row grows and the trip row shrinks by the same amount, so
+// the page keeps its height. At most 6534 → 2679 HWPUNIT (3855, about 3 more lines).
 export const EMPTY_TRIP_ROW_HEIGHT = 2679;
 export const TRIP_ROW_HEIGHT = 6534;
 export const ROOMY_DETAILS_LIMIT = 190;
 
 export const hasRoomForDetails = (record, hasDayPhoto = false) => !record?.trips?.length && !hasDayPhoto;
+
+// About 29 characters fit on one 10pt line of the details cell, 4 lines fit normally, and each
+// extra line needs 1000 HWPUNIT (10pt at 100% line spacing).
+const DETAIL_CHARS_PER_LINE = 29;
+const DETAIL_BASE_LINES = 4;
+const DETAIL_LINE_HEIGHT = 1000;
+
+// How much taller the details row must be for this day's text. Zero normally, so the form keeps
+// its usual heights; only long details on a day without trips borrow height from the empty trip
+// row, exactly as much as is needed and never more than that row can give.
+export function detailsExtraHeight(record, hasDayPhoto = false) {
+  if (!hasRoomForDetails(record, hasDayPhoto)) return 0;
+  const length = textLength(record?.details);
+  if (length <= TEXT_LIMITS.details) return 0;
+  const lines = Math.ceil(length / DETAIL_CHARS_PER_LINE);
+  const extra = Math.max(1, lines - DETAIL_BASE_LINES) * DETAIL_LINE_HEIGHT + 200;
+  return Math.min(TRIP_ROW_HEIGHT - EMPTY_TRIP_ROW_HEIGHT, extra);
+}
 
 export function textLimit(key, record, hasDayPhoto = false) {
   return key === 'details' && hasRoomForDetails(record, hasDayPhoto) ? ROOMY_DETAILS_LIMIT : TEXT_LIMITS[key];
