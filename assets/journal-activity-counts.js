@@ -68,7 +68,7 @@ export function activityCountTypeNotices(record) {
 
 export function needsConsultationDetailCategory(record) {
   return isInteger(countValue(record, '상담 인원')) &&
-    !String(record.detailCategory || '').split(/[,/]/).some(label => label.trim() === '상담');
+    !String(record.detailCategory || '').split(/[,/\n]+/).some(label => label.includes('상담'));
 }
 
 export function changeActivityType(record, type, checked) {
