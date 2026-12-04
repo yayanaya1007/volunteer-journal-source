@@ -36,31 +36,36 @@ function countValue(record, field) {
 
 const isInteger = value => /^\d+$/.test(value);
 
-export function validateActivityCounts(record) {
+export function validateActivityCounts(record, onNotice) {
   const notices = [];
+  const report = (field, message) => { notices.push(message); onNotice?.(field, message); };
   const types = record.types || [];
   for (const field of requiredCountLabels(types)) {
     const value = countValue(record, field);
-    if (!value) notices.push(`${field} 칸에 ${countUnits[field] ? '수량(' + countUnits[field] + ')' : '실적'}을 입력해 주세요.`);
-    else if (countUnits[field] && !isInteger(value)) notices.push(`${field} 칸에는 0 이상의 정수를 입력해 주세요.`);
+    if (!value) report(field, `${field} 칸에 ${countUnits[field] ? '수량(' + countUnits[field] + ')' : '실적'}을 입력해 주세요.`);
+    else if (countUnits[field] && !isInteger(value)) report(field, `${field} 칸에는 0 이상의 정수를 입력해 주세요.`);
   }
   if (types.includes('홍보·모집')) {
     const filled = promotionCountLabels.filter(field => countValue(record, field));
-    if (!filled.length) notices.push('홍보·모집 인원·건수 또는 신규 봉사자 등록인원 중 하나에 숫자를 입력해 주세요.');
+    if (!filled.length) report(promotionCountLabels[0], '홍보·모집 인원·건수 또는 신규 봉사자 등록인원 중 하나에 숫자를 입력해 주세요.');
     for (const field of filled) {
-      if (!isInteger(countValue(record, field))) notices.push(`${field} 칸에는 0 이상의 정수를 입력해 주세요.`);
+      if (!isInteger(countValue(record, field))) report(field, `${field} 칸에는 0 이상의 정수를 입력해 주세요.`);
     }
   }
   return notices;
 }
 
 // Preserve imported figures. An existing number without its type still needs the user's review.
-export function activityCountTypeNotices(record) {
+export function activityCountTypeNotices(record, onNotice) {
   const notices = [];
   for (const type of Object.keys(requiredCountsByType)) {
     if (record.types?.includes(type)) continue;
     for (const field of activityCountFieldsForType(type)) {
-      if (isInteger(countValue(record, field))) notices.push(`${field} 칸에 숫자가 입력되어 있습니다. 2번 활동유형에서 ‘${type}’ 항목을 체크해 주세요.`);
+      if (isInteger(countValue(record, field))) {
+        const message = `${field} 칸에 숫자가 입력되어 있습니다. 2번 활동유형에서 ‘${type}’ 항목을 체크해 주세요.`;
+        notices.push(message);
+        onNotice?.(type, message);
+      }
     }
   }
   return notices;

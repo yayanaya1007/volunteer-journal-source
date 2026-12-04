@@ -49,6 +49,8 @@
 @media screen {
   .notice.journal-sticky-notice,
   .notice.journal-source-notice,
+  .notice.journal-review-overview,
+  .journal-field-hint,
   .record-fields .required-count-hint,
   .record-fields .inline-warning,
   .journal-trip-photos .trip-photo-notice {
@@ -59,3 +61,26 @@
   }
 }
 .journal-source-column > .journal-source-notice { margin: .75rem 0; }
+
+.journal-review-field { display: contents; }
+.journal-review-field:has(> .journal-field-hint) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: .4rem .75rem;
+  min-width: 0;
+}
+.field-grid > .journal-review-field:has(> .journal-field-hint) { grid-column: 1 / -1; }
+.journal-field-hint {
+  min-width: 0;
+  padding: .4rem .65rem;
+  color: #84371f;
+  background: #fff0eb;
+  border-inline-start: 3px solid #ba5634;
+  border-radius: 4px;
+}
+@media (min-width: 761px) {
+  .journal-review-field:has(> .journal-field-hint) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  }
+}

@@ -9,14 +9,20 @@ export function journalActionButton(target) {
 }
 
 // Validation is an intentional navigation: take the user to the missing item.
-export function focusJournalValidation(message, doc = document) {
+export function focusJournalValidation(message, doc = document, fieldKey) {
   const pane = doc.querySelector('.detail-pane');
   if (!pane) return false;
   const field = name => [...pane.querySelectorAll('label.field')].find(label =>
     label.querySelector('span')?.textContent.trim().startsWith(name))?.querySelector('input, textarea, select, button');
   const button = text => [...pane.querySelectorAll('button')].find(node => node.textContent.includes(text));
+  const group = fieldKey && [...pane.querySelectorAll('[data-review-field]')].find(el => el.dataset.reviewField === fieldKey);
   let target;
-  if (message.includes('활동유형을 하나 이상')) target = pane.querySelector('.activity-types [role="checkbox"]');
+  if (fieldKey) {
+    const selector = fieldKey === 'type-other' ? '.activity-type-other-input' : fieldKey === 'declarations' ?
+      '[aria-checked="false"]' : 'input:not([disabled]), textarea:not([disabled]), button:not([disabled]), select:not([disabled])';
+    target = group?.querySelector(selector);
+  }
+  else if (message.includes('활동유형을 하나 이상')) target = pane.querySelector('.activity-types [role="checkbox"]');
   else if (message.includes('세부활동 구분')) target = pane.querySelector('.journal-detail-categories input[type="checkbox"]');
   else if (message.includes('활동일자')) target = pane.querySelector('.recognized-date input');
   else if (message.includes('활동가 이름을 확인')) target = pane.querySelector('[role="checkbox"]');
