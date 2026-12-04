@@ -44,7 +44,8 @@ function ActivityPlacePicker({ React, legend, value, onChange, options, prefix }
 }
 
 export function tripPhotoStatus(record, assets = []) {
-  if (!record || !(record.types?.includes('출장') || record.trips?.length)) return '';
+  // Trip photos are asked for only while "출장" is checked; leftover trip rows get their own notice.
+  if (!record || !record.types?.includes('출장')) return '';
   return assets.some(asset => asset.kind === 'photo' && asset.date === record.date && asset.url) ? 'ready' : 'missing';
 }
 
