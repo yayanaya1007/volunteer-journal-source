@@ -106,14 +106,25 @@ function showInlineValidation(message, target, doc, messages = [message]) {
   row.append(box);
   // Remove the notice once the user edits the journal again.
   const pane = doc.querySelector('.detail-pane');
-  const clear = () => { box.remove(); row.classList.remove('journal-actions-with-notice'); bigBox?.remove(); target?.classList.remove('journal-validation-target'); pane?.removeEventListener('input', clear, true); pane?.removeEventListener('change', clear, true); };
+  const clear = () => { box.remove(); row.classList.remove('journal-actions-with-notice'); bigBox?.remove(); target?.classList.remove('journal-validation-target'); pane?.removeEventListener('input', clear, true); pane?.removeEventListener('change', clear, true); pane?.removeEventListener('click', clickClear, true); };
   pane?.addEventListener('input', clear, true);
   pane?.addEventListener('change', clear, true);
+  // Checkboxes such as the activity types are buttons and send no input event; a click on one
+  // is also an edit.
+  const clickClear = event => { if (event.target?.closest?.('[role="checkbox"], [role="radio"], input[type="checkbox"], input[type="radio"]')) clear(); };
+  pane?.addEventListener('click', clickClear, true);
   return true;
 }
 
 // Validation keeps the page where the user pressed the button and explains what is missing there.
 // Moving to the missing item is offered as a button instead of jumping automatically.
+// Remove every validation notice and highlight, e.g. once the date has been confirmed.
+export function clearJournalValidation(doc = document) {
+  for (const box of doc.querySelectorAll('.journal-inline-validation, .journal-big-validation')) box.remove();
+  for (const row of doc.querySelectorAll('.journal-actions-with-notice')) row.classList.remove('journal-actions-with-notice');
+  for (const target of doc.querySelectorAll('.journal-validation-target')) target.classList.remove('journal-validation-target');
+}
+
 // The field or button a validation message is about, or undefined when there is none.
 function findValidationTarget(message, doc = document) {
   const pane = doc.querySelector('.detail-pane');
@@ -396,6 +407,46 @@ export function installJournalActionStability(doc = document) {
     view.setTimeout(() => observer.disconnect(), 3000);
   };
 
+  // On phones the keyboard closes when a button is tapped while typing, the page shifts, and
+  // the browser then drops the tap because the finger is no longer over the button. Remember
+  // the button that was pressed and press it if no click arrives after the finger lifts.
+  let pressed = null;
+  let synthesized = null;
+  const pressStart = event => {
+    const button = journalActionButton(event.target);
+    pressed = button && event.isPrimary !== false ? { button, x: event.clientX, y: event.clientY, at: Date.now(), clicked: false } : null;
+  };
+  const pressCancel = () => { pressed = null; };
+  const pressClicked = event => {
+    // A late real tap right after we pressed the button for it must not press it twice.
+    if (event.isTrusted && synthesized && synthesized.button.contains(event.target) && Date.now() - synthesized.at < 700) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      synthesized = null;
+      return;
+    }
+    if (pressed && pressed.button.contains(event.target)) pressed.clicked = true;
+  };
+  const pressEnd = event => {
+    const saved = pressed;
+    if (!saved || event.isPrimary === false) return;
+    const moved = Math.hypot(event.clientX - saved.x, event.clientY - saved.y);
+    // A drag is a scroll, and a long hold is not a tap.
+    if (moved > 12 || Date.now() - saved.at > 800) { pressed = null; return; }
+    doc.defaultView?.setTimeout(() => {
+      if (pressed !== saved) return;
+      pressed = null;
+      if (!saved.clicked && saved.button.isConnected && !saved.button.disabled) {
+        synthesized = { button: saved.button, at: Date.now() };
+        saved.button.click();
+      }
+    }, 120);
+  };
+
+  doc.addEventListener('pointerdown', pressStart, true);
+  doc.addEventListener('pointercancel', pressCancel, true);
+  doc.addEventListener('click', pressClicked, true);
+  doc.addEventListener('pointerup', pressEnd, true);
   doc.addEventListener('mousedown', down, true);
   doc.addEventListener('click', slideAfterRemoval, true);
   doc.addEventListener('click', click);
@@ -410,6 +461,10 @@ export function installJournalActionStability(doc = document) {
     doc.removeEventListener('mousedown', down, true);
     doc.removeEventListener('click', click);
     doc.removeEventListener('click', slideAfterRemoval, true);
+    doc.removeEventListener('pointerdown', pressStart, true);
+    doc.removeEventListener('pointercancel', pressCancel, true);
+    doc.removeEventListener('click', pressClicked, true);
+    doc.removeEventListener('pointerup', pressEnd, true);
     doc.removeEventListener('click', keepInPlace, true);
     doc.removeEventListener('click', revealNewRow, true);
     doc.removeEventListener('click', showOpenedDate, true);
