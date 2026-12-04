@@ -25,6 +25,13 @@ export function journalPhotoDropHandlers(onFiles, disabled) {
   };
 }
 
+export function selectedJournalPhoto(photos) {
+  const selected = photos.find(photo => photo.selected === true);
+  if (selected) return selected;
+  // Journals saved before there was a checkbox implicitly used the first photo.
+  return photos.every(photo => photo.selected == null) ? photos[0] : undefined;
+}
+
 export function journalPhotoFile(file) {
   if (file.type) return file;
   const extension = file.name.split('.').pop().toLowerCase();

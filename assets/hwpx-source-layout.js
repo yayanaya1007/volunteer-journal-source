@@ -20,8 +20,15 @@ export function withCachedHwpxPageBreaks(text) {
   return changed ? new XMLSerializer().serializeToString(xml) : text;
 }
 
-// This is a renderer-only copy. Stored/downloaded source bytes and page margins
-// are never changed. Floating tables with cached positions must not push the
+function matchesSourcePages(doc, boundaries) {
+  if (doc.pageCount() !== boundaries.length) return false;
+  return boundaries.every(({sec, para}, index) => {
+    const actual = JSON.parse(doc.getPositionOfPage(index));
+    return actual.ok && actual.sec === sec && actual.para === para;
+  });
+}
+
+// This is a renderer-only copy. Floating tables with cached positions must not push the
 // following paragraphs forward a second time during browser pagination.
 export function openCachedSourceDocument(bytes, HwpDocument) {
   if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) return null;
@@ -68,14 +75,22 @@ export function openCachedSourceDocument(bytes, HwpDocument) {
     candidate = new HwpDocument(zipSync(entries, { level: 0 }));
     // Only accept the adaptation when every page starts at the source's cached
     // paragraph boundary. Other documents keep the existing renderer path.
-    if (candidate.pageCount() !== boundaries.length) { candidate.free(); return null; }
-    for (let page = 0; page < boundaries.length; page++) {
-      const actual = JSON.parse(candidate.getPositionOfPage(page));
-      if (!actual.ok || actual.sec !== boundaries[page].sec || actual.para !== boundaries[page].para) {
-        candidate.free(); return null;
+    if (matchesSourcePages(candidate, boundaries)) return candidate;
+    if (candidate.pageCount() > boundaries.length) {
+      // A floating signature can overflow by a fraction of a line. Give the
+      // layout engine some of the blank bottom margin, keeping the paper size
+      // and the top/left origin. Accept only an exact match for every page.
+      const definitions = names.map((_, section) => JSON.parse(candidate.getPageDef(section)));
+      for (const allowance of [0.005, 0.02, 0.07]) {
+        definitions.forEach((def, section) => {
+          const marginBottom = Math.max(0, def.marginBottom - Math.ceil(def.height * allowance));
+          candidate.setPageDef(section, JSON.stringify({...def, marginBottom}));
+        });
+        if (matchesSourcePages(candidate, boundaries)) return candidate;
       }
     }
-    return candidate;
+    candidate.free();
+    return null;
   } catch {
     candidate?.free();
     return null;

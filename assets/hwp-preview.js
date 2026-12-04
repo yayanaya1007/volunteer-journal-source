@@ -1,6 +1,7 @@
 import {extractHwpxJournalMedia} from './journal-source-media.js?v=20261107-evidence-background-v6';
 import initHwp, { HwpDocument } from './rhwp-VciUJEJo.js';
-import { openCachedSourceDocument } from './hwpx-source-layout.js?v=20261104-date-media-v2';
+import { openCachedSourceDocument } from './hwpx-source-layout.js?v=20261204-original-pages';
+import { openFixedFormPreview } from './fixed-form-preview.js';
 
 const states = new Map();
 let initPromise;
@@ -146,9 +147,44 @@ function updatePager(state, page) {
   if (buttons[1]) buttons[1].disabled = page >= state.total;
 }
 
+function openPreviewDocument(bytes, expectedPages) {
+  const cached = openCachedSourceDocument(bytes, HwpDocument);
+  if (cached) return cached;
+  const doc = new HwpDocument(bytes);
+  try {
+    if (expectedPages && doc.pageCount() === expectedPages) return doc;
+    if (expectedPages && (bytes[0] !== 0x50 || bytes[1] !== 0x4b)) {
+      // Binary HWP also carries cached lines. Its in-memory HWPX export makes
+      // those positions available when the native layout added or lost pages.
+      let converted;
+      try { converted = openCachedSourceDocument(doc.exportHwpx(), HwpDocument); } catch {}
+      if (converted?.pageCount() === expectedPages) {
+        doc.free();
+        return converted;
+      }
+      converted?.free();
+    }
+    correctRendererOverflow(doc);
+    if (expectedPages && doc.pageCount() !== expectedPages) {
+      throw new Error('원본과 미리보기의 쪽 구성이 달라요. 크게 보기에서 원본 파일을 확인해 주세요.');
+    }
+    return doc;
+  } catch (error) {
+    doc.free();
+    throw error;
+  }
+}
+
 function renderPage(state, requestedPage) {
   if (state.cancelled || !state.container.isConnected || state.container.dataset.sourceId !== state.id || !state.container.matches('.hwp-preview-placeholder') || !state.doc || !state.total) return;
-  const page = Math.max(1, Math.min(state.total, Number(requestedPage) || 1));
+  const page = Number(requestedPage) || 1;
+  if (!Number.isInteger(page) || page < 1 || page > state.total) {
+    state.image.hidden = true;
+    state.status.hidden = false;
+    state.status.textContent = '선택한 원본 쪽이 없어요. 원본 페이지 번호를 확인해 주세요.';
+    updatePageLink(state, state.originalUrl);
+    return;
+  }
   if (page === state.page && state.image.src) {
     state.image.hidden = false;
     state.status.hidden = true;
@@ -174,6 +210,7 @@ function renderPage(state, requestedPage) {
     state.status.hidden = false;
     state.status.textContent = error instanceof Error ? error.message : '원본 쪽을 그리지 못했습니다.';
     state.image.hidden = true;
+    updatePageLink(state, state.originalUrl);
   }
 }
 
@@ -210,27 +247,28 @@ function mount(container) {
   image.hidden = true;
   container.replaceChildren(status, image);
 
-  const state = { id, container, status, image, doc: null, total: 0, page: 0, svgUrl: '', cancelled: false };
+  const originalUrl = container.closest('.source-view')?.querySelector('.source-heading a')?.href;
+  const state = { id, container, status, image, doc: null, total: 0, page: 0, svgUrl: '', originalUrl, cancelled: false };
   states.set(container, state);
   void (async () => {
     try {
       const file = await readStoredFile(id);
       const bytes = new Uint8Array(await file.arrayBuffer());
       await initializeRenderer();
-      const cachedDoc = openCachedSourceDocument(bytes, HwpDocument);
-      const doc = cachedDoc || new HwpDocument(bytes);
+      if (state.cancelled) return;
+      const expectedPages = Number(container.dataset.sourcePages) || 0;
+      const fallback = () => openPreviewDocument(bytes, expectedPages);
+      const doc = openFixedFormPreview(bytes, HwpDocument, expectedPages, fallback) || fallback();
       if (state.cancelled) {
         doc.free();
         return;
       }
-      let total = doc.pageCount();
+      const total = doc.pageCount();
       if (!total) {
         doc.free();
         throw new Error('원본 문서의 쪽 수를 읽지 못했습니다.');
       }
       state.doc = doc;
-      if (!cachedDoc) correctRendererOverflow(doc);
-      total = doc.pageCount();
       state.total = total;
       renderPage(state, Number(container.dataset.page) || page);
     } catch (error) {

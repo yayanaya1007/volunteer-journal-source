@@ -31,7 +31,7 @@
 .journal-source-column > .source-view { position: static; }
 .journal-review-actions { max-width: 28rem; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .72fr) minmax(0, 1.16fr); gap: .3rem; margin: 0 0 .5rem; }
 .journal-source-column > .source-view + .journal-trip-photos { margin-top: .75rem; }
-.journal-review-actions > button { min-width: 0; height: auto; min-height: 2.5rem; padding: .35rem .25rem; font-size: .8125rem; line-height: 1.25; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+.journal-review-actions > button { min-width: 0; height: auto; min-height: 2.5rem; padding: .35rem .25rem; line-height: 1.25; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
 .journal-review-actions > button > svg { display: none; }
 .journal-trip-photos { min-width: 0; }
 .journal-trip-photos .photo-header { flex-wrap: wrap; margin: 0 0 .75rem; }
@@ -48,6 +48,7 @@
 
 @media screen {
   .notice.journal-sticky-notice,
+  .notice.journal-source-notice,
   .record-fields .required-count-hint,
   .record-fields .inline-warning,
   .journal-trip-photos .trip-photo-notice {
@@ -57,3 +58,4 @@
     overflow-wrap: anywhere;
   }
 }
+.journal-source-column > .journal-source-notice { margin: .75rem 0; }

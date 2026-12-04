@@ -1,4 +1,25 @@
-.hwp-preview-placeholder{height:600px;overflow:auto;background:#e9edf4;padding:12px}
-.hwp-preview-placeholder img{display:block;width:min(100%,780px);height:auto;margin:0 auto;background:#fff;box-shadow:0 2px 12px rgba(27,46,77,.16)}
-.hwp-preview-status{min-height:180px;display:grid;place-items:center;padding:16px;text-align:center;font-size:13px;line-height:1.6;color:#7686a0}
-@media(max-width:700px){.hwp-preview-placeholder{height:auto;max-height:none;overflow:visible;padding:8px}.hwp-preview-placeholder img{width:100%;max-width:none}}
+.journal-source-column > .source-view:has(.hwp-preview-placeholder, .pdf-source-preview) {
+  max-height: none;
+  overflow: visible;
+}
+.source-view .hwp-preview-placeholder,
+.source-view .pdf-source-preview {
+  height: auto;
+  padding: 8px;
+  overflow: visible;
+  background: #e9edf4;
+}
+.source-view .hwp-preview-placeholder img,
+.source-view .pdf-source-preview canvas {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: calc(100vh - 8rem);
+  max-height: calc(100dvh - 8rem);
+  margin: 0 auto;
+  background: white;
+  box-shadow: 0 2px 12px rgba(27,46,77,.16);
+}
+.source-view .hwp-preview-placeholder [hidden] { display: none; }
+.hwp-preview-status { min-height: 180px; display: grid; place-items: center; padding: 16px; text-align: center; font-size: 13px; line-height: 1.6; color: #7686a0; }
