@@ -4,17 +4,16 @@ const nodes = (parent, ns, tag) => Array.from(parent.getElementsByTagNameNS(ns, 
 const first = (parent, tag) => parent.getElementsByTagNameNS(HP, tag)[0];
 const size = (node, key) => Number(node.getAttribute(key));
 
-// Dimensions in HWP units (100 per point). Preserve each template's combined table height.
-function moveEmptyTripSpace(detailTable, detailRow, tripTable, tripRow) {
+// HWP units (100 per point). The freed space is a budget, not a minimum activity row height.
+function compactEmptyTripRow(tripTable, tripRow) {
   const oldHeight = size(first(tripRow, 'cellSz'), 'height');
   const compactHeight = size(first(first(tripTable, 'tr'), 'cellSz'), 'height');
   const saved = oldHeight - compactHeight;
-  if (saved <= 0) return;
-  for (const [table, row, delta] of [[tripTable, tripRow, -saved], [detailTable, detailRow, saved]]) {
-    for (const element of [first(table, 'sz'), ...nodes(row, HP, 'cellSz')]) {
-      element.setAttribute('height', String(size(element, 'height') + delta));
-    }
+  if (saved <= 0) return 0;
+  for (const element of [first(tripTable, 'sz'), ...nodes(tripRow, HP, 'cellSz')]) {
+    element.setAttribute('height', String(size(element, 'height') - saved));
   }
+  return saved;
 }
 
 function estimateLines(text, width, measure) {
@@ -65,7 +64,7 @@ export function createActivityLayout(header) {
     const detailRow = nodes(detailTable, HP, 'tr')[1];
     const hasTrip = record.types?.includes('출장') || record.trips?.some(trip =>
       [trip.start, trip.end, trip.place, trip.purpose].some(value => String(value ?? '').trim()));
-    if (!hasTrip) moveEmptyTripSpace(detailTable, detailRow, tripTable, tripRow);
+    const freedTripHeight = hasTrip ? 0 : compactEmptyTripRow(tripTable, tripRow);
     const cell = nodes(detailRow, HP, 'tc')[2];
     const dimensions = first(cell, 'cellSz');
     const margin = first(cell, 'cellMargin');
@@ -77,8 +76,8 @@ export function createActivityLayout(header) {
     const originalId = run.getAttribute('charPrIDRef');
     const original = nodes(header, HH, 'charPr').find(node => node.getAttribute('id') === originalId);
     const originalSize = size(original, 'height');
-    // Use the bottom clearance only when text needs it. The document keeps its original margins.
-    const availableHeight = height + 1550;
+    // Keep the template minimum for every day. Wrapped text makes the row grow naturally.
+    const availableHeight = height + freedTripHeight + 1550;
     for (let step = 0; step <= 7; step++) {
       const fontSize = Math.round(originalSize * (1 - step * 0.05));
       const spacing = 100 - step * 2;
