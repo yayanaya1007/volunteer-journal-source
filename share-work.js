@@ -211,6 +211,9 @@
       if (!valid(record?.date) || dates.has(record.date)) throw new Error('작업 파일의 활동일자가 겹치거나 올바르지 않아요.');
       dates.add(record.date);
     }
+    for (const [date, mark] of Object.entries(project.journalOrigins || {})) {
+      if (valid(date) && (mark === "self" || mark === "received")) dates.add(date);
+    }
     for (const asset of project.assets) {
       if (datedAttachment(asset) && valid(asset.date)) dates.add(asset.date);
     }
@@ -308,7 +311,7 @@
     if (target && !dates.size) throw new Error('이 작업 파일에는 가져올 날짜가 없어요.');
     let selected = null;
     if (target) {
-      const existingDates = new Set([...target.project.records.map(r => r.date), ...target.project.assets.filter(datedAttachment).map(a => a.date)]);
+      const existingDates = new Set([...target.project.records.map(r => r.date), ...target.project.assets.filter(datedAttachment).map(a => a.date), ...Object.keys(target.project.journalOrigins || {})]);
       selected = batch && [...dates].every(date => !existingDates.has(date)) ? dates :
         await chooseImportDates(project, existingDates, dates, file.name);
     }
@@ -361,7 +364,12 @@
       const existing = target.project;
       const recordDates = new Set(records.map(record => record.date));
       const kindsOnDate = new Set(mergedAssets.map(asset => asset.date + '/' + asset.kind));
-      result = {...existing,
+      const journalOrigins = { ...existing.journalOrigins };
+      for (const date of selected) {
+        const mark = project.journalOrigins?.[date];
+        if (mark === "self" || mark === "received") journalOrigins[date] = mark;
+      }
+      result = {...existing, journalOrigins,
         records: [...existing.records.filter(record => !recordDates.has(record.date)), ...mergedRecords].sort((a, b) => a.date.localeCompare(b.date)),
         assets: [...existing.assets.filter(asset => !(datedAttachment(asset) && selected.has(asset.date) &&
           (recordDates.has(asset.date) || kindsOnDate.has(asset.date + '/' + asset.kind)))), ...mergedAssets]};
