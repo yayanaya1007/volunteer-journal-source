@@ -60,11 +60,10 @@ export function createActivityLayout(header) {
     styles.set(key, id);
     return id;
   }
-  return function fitActivity(record, detailTable, tripTable, tripRow, details) {
+  return function fitActivity(record, detailTable, tripTable, tripRow, details, hasTripPhoto = false) {
     const detailRow = nodes(detailTable, HP, 'tr')[1];
-    const hasTrip = record.types?.includes('출장') || record.trips?.some(trip =>
+    const hasTrip = hasTripPhoto || record.types?.includes('출장') || record.trips?.some(trip =>
       [trip.start, trip.end, trip.place, trip.purpose].some(value => String(value ?? '').trim()));
-    const freedTripHeight = hasTrip ? 0 : compactEmptyTripRow(tripTable, tripRow);
     const cell = nodes(detailRow, HP, 'tc')[2];
     const dimensions = first(cell, 'cellSz');
     const margin = first(cell, 'cellMargin');
@@ -77,11 +76,16 @@ export function createActivityLayout(header) {
     const original = nodes(header, HH, 'charPr').find(node => node.getAttribute('id') === originalId);
     const originalSize = size(original, 'height');
     // Keep the template minimum for every day. Wrapped text makes the row grow naturally.
-    const availableHeight = height + freedTripHeight + 1550;
+    const defaultHeight = height + 1550;
+    const originalLines = estimateLines(text, (width - 120) / originalSize, emWidth);
+    // Only use space from an empty trip row when normal-size text needs it.
+    const freedTripHeight = !hasTrip && originalLines * originalSize > defaultHeight
+      ? compactEmptyTripRow(tripTable, tripRow) : 0;
+    const availableHeight = defaultHeight + freedTripHeight;
     for (let step = 0; step <= 7; step++) {
       const fontSize = Math.round(originalSize * (1 - step * 0.05));
       const spacing = 100 - step * 2;
-      const lines = estimateLines(text, (width - 120) / fontSize, emWidth);
+      const lines = step ? estimateLines(text, (width - 120) / fontSize, emWidth) : originalLines;
       if (fontSize + (lines - 1) * fontSize * spacing / 100 > availableHeight) continue;
       if (step) {
         run.setAttribute('charPrIDRef', variant('charPr', originalId, fontSize,
