@@ -128,10 +128,16 @@ function validRange(start, end) {
   return !start && !end || Number.isFinite(parse(start)) && Number.isFinite(parse(end)) && parse(end) > parse(start);
 }
 
+export function equalTripTimeNotice(start, end) {
+  return start === end && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(start) ? '출장시간 오입력' : '';
+}
+
 export function validateCommonTrip(options) {
   const trip = options.trip;
   if (!trip?.enabled) return;
   if (!Array.isArray(trip.dates) || !trip.dates.length) throw new Error('출장한 날짜를 하나 이상 체크해 주세요.');
+  const notice = equalTripTimeNotice(trip.start, trip.end);
+  if (notice) throw new Error(notice);
   if (!trip.start || !trip.end || !validRange(trip.start, trip.end)) throw new Error('출장 시작시간과 종료시간을 올바르게 입력해 주세요.');
   if (!trip.place?.trim() || !trip.purpose?.trim()) throw new Error('출장지와 출장목적을 입력해 주세요.');
   if (options.start && options.end && (trip.start < options.start || trip.end > options.end)) throw new Error('출장시간은 공통 활동시간 안에 입력해 주세요.');
@@ -213,6 +219,8 @@ export function validateDateSchedules(options, dates, containsTrip = containsTri
     if (trips.length > 3) throw new Error(`${date} 출장은 하루 최대 3건까지 입력할 수 있습니다.`);
     for (const [index, entry] of trips.entries()) {
       const prefix = `${date} 출장 ${index + 1}`;
+      const notice = equalTripTimeNotice(entry.start, entry.end);
+      if (notice) throw new Error(`${prefix}번 · ${notice}`);
       if (!entry.start || !entry.end || !validRange(entry.start, entry.end)) throw new Error(`${prefix} 시작시간과 종료시간을 올바르게 입력해 주세요.`);
       if (!entry.place?.trim() || !entry.purpose?.trim()) throw new Error(`${prefix} 출장지와 출장목적을 입력해 주세요.`);
       if (ranges.some(range => range.start) && !containsTrip(times, entry)) throw new Error(`${date} 출장시간(${index + 1}번)은 해당 날짜의 활동시간 안에 입력해 주세요.`);
@@ -320,7 +328,13 @@ export function BulkJournalDraftButton({ React, project, onApply, onUndo, activi
     setMessage(`${result.created}일의 초안을 넣었습니다.${result.skipped.length ? ` 기존 기록이 있는 ${result.skipped.length}일은 보존했습니다.` : ''} 내용을 확인한 뒤 작업 저장을 눌러 주세요.`);
   } catch (error) { setMessage(error.message); } };
   const restore = () => { const result = onUndo(history); setHistory([]); setMessage(`${result.restored}일의 초안을 되돌렸습니다.${result.kept ? ` 이후 수정한 ${result.kept}일은 보존했습니다.` : ''}`); };
-  const field = (label, type, value, setter) => h('label', { className: 'bulk-field' }, h('span', null, label), h(type === 'time' ? WholeMinuteTimeInput : type === 'textarea' ? 'textarea' : 'input', { ...(type === 'time' ? { React } : {}), ...(type === 'textarea' ? { rows: 3 } : { type }), value, onChange: event => resetPlan(() => setter(event.target.value)) }));
+  const field = (label, type, value, setter, notice = '') => h('label', { className: 'bulk-field' },
+    h('span', null, label),
+    h(type === 'time' ? WholeMinuteTimeInput : type === 'textarea' ? 'textarea' : 'input', {
+      ...(type === 'time' ? { React } : {}), ...(type === 'textarea' ? { rows: 3 } : { type }),
+      'aria-invalid': notice ? true : undefined, value, onChange: event => resetPlan(() => setter(event.target.value))
+    }),
+    notice && h('span', { className: 'bulk-error', role: 'status' }, notice));
   const placePicker = (legend, value, setter, prefix) => h(ActivityPlacePicker, { React, legend, value, options: placeOptions, prefix, onChange: next => resetPlan(() => setter(next)) });
   return h('div', { className: 'bulk-journal-launch' },
     h('button', { type: 'button', className: 'bulk-launch-button', disabled: disabled || !project.month || !project.name?.trim() || !project.camp?.trim(), onClick: openBuilder }, '여러 날짜 일지 만들기'),
@@ -363,7 +377,7 @@ export function BulkJournalDraftButton({ React, project, onApply, onUndo, activi
           h('p', { className: 'bulk-help' }, '위에서 선택한 활동 날짜 중 실제로 출장한 날만 체크하세요. 체크하지 않은 날에는 출장내역을 넣지 않습니다.'),
           dates.length ? h('div', { className: 'bulk-trip-date-list' }, ...dates.map(date => h('div', { key: date, className: 'bulk-trip-date-choice' }, h('input', { type: 'checkbox', 'aria-label': `${Number(date.slice(5, 7))}월 ${Number(date.slice(-2))}일 출장`, checked: tripForDate(scheduleOptions, date).enabled, onChange: event => { const checked = event.target.checked; resetPlan(() => { setTripDates(old => checked ? [...new Set([...old, date])].sort() : old.filter(item => item !== date)); setTripsByDate(old => ({ ...old, [date]: { ...(old[date] || {}), enabled: checked } })); }); } }), `${Number(date.slice(5, 7))}월 ${Number(date.slice(-2))}일`))) : h('p', { className: 'bulk-help' }, '먼저 위에서 활동 날짜를 선택해 주세요.'),
           h('div', { className: 'bulk-date-tools' }, h('button', { type: 'button', disabled: !dates.length, onClick: () => resetPlan(() => { setTripDates([...dates]); setTripsByDate(old => ({ ...old, ...Object.fromEntries(dates.map(date => [date, { ...(old[date] || {}), enabled: true }])) })); }) }, '출장 날짜 전체 체크'), h('button', { type: 'button', onClick: () => resetPlan(() => { setTripDates([]); setTripsByDate(old => ({ ...old, ...Object.fromEntries(dates.map(date => [date, { ...(old[date] || {}), enabled: false }])) })); }) }, '출장 날짜 체크 해제'))),
-        tripEnabled && h('div', { className: 'bulk-common bulk-trip-fields' }, field('출장 시작시간', 'time', tripStart, setTripStart), field('출장 종료시간', 'time', tripEnd, setTripEnd), field('출장지 / 수요처', 'textarea', tripPlace, setTripPlace), field('출장목적', 'textarea', tripPurpose, setTripPurpose)),
+        tripEnabled && h('div', { className: 'bulk-common bulk-trip-fields' }, field('출장 시작시간', 'time', tripStart, setTripStart), field('출장 종료시간', 'time', tripEnd, setTripEnd, equalTripTimeNotice(tripStart, tripEnd)), field('출장지 / 수요처', 'textarea', tripPlace, setTripPlace), field('출장목적', 'textarea', tripPurpose, setTripPurpose)),
         tripEnabled && h('p', { className: 'bulk-help' }, '공통 출장시간은 아래 날짜별 출장시간의 기본값입니다. 날짜별로 직접 고친 값은 공통값을 바꾸거나 적용해도 유지합니다. 출장시간은 총 활동시간에 중복해서 더하지 않습니다.'),
         tripEnabled && h('div', { className: 'bulk-date-tools' }, h('button', { type: 'button', disabled: !selectedTripDates.length, onClick: () => resetPlan(() => setTripsByDate(old => applyCommonTripDefaults(old, selectedTripDates))) }, '출장 체크한 날짜에 공통 출장내역 적용')),
         h('h3', null, '4. 날짜별 활동시간과 출장'),
@@ -382,7 +396,7 @@ export function BulkJournalDraftButton({ React, project, onApply, onUndo, activi
             dayTrip.enabled && h('div', { className: 'bulk-day-trip-list' }, ...dayTrips.map((entry, index) => {
               const prefix = index ? `${label} 출장 ${index + 1}` : `${label} 출장`;
               return h('fieldset', { key: index, className: 'bulk-day-trip-entry' }, h('legend', null, `출장 ${index + 1}`),
-                h('div', { className: 'bulk-schedule-fields' }, ...[['start', '시작시간', 'time'], ['end', '종료시간', 'time'], ['place', '출장지', 'textarea'], ['purpose', '출장목적', 'textarea']].map(([key, title, type]) => field(`${prefix} ${title === '출장지' ? '방문 장소' : title === '출장목적' ? '목적' : title}`, type, entry[key], value => setTripsByDate(old => editTripEntry(old, date, index, key, value))))),
+                h('div', { className: 'bulk-schedule-fields' }, ...[['start', '시작시간', 'time'], ['end', '종료시간', 'time'], ['place', '출장지', 'textarea'], ['purpose', '출장목적', 'textarea']].map(([key, title, type]) => field(`${prefix} ${title === '출장지' ? '방문 장소' : title === '출장목적' ? '목적' : title}`, type, entry[key], value => setTripsByDate(old => editTripEntry(old, date, index, key, value)), key === 'end' ? equalTripTimeNotice(entry.start, entry.end) : ''))),
                 dayTrips.length > 1 && h('button', { type: 'button', className: 'bulk-schedule-reset', 'aria-label': `${label} 출장 ${index + 1} 삭제`, onClick: () => resetPlan(() => setTripsByDate(old => removeTripEntry(old, date, index))) }, '삭제'));
             }), h('button', { type: 'button', className: 'bulk-schedule-reset', disabled: dayTrips.length >= 3, 'aria-label': `${label} 출장 추가`, onClick: () => resetPlan(() => setTripsByDate(old => addTripEntry(old, date))) }, '출장 추가')),
 
