@@ -8,6 +8,24 @@ export function journalActionButton(target) {
   return button;
 }
 
+// Measure the activated control before its notice or row disappears. Apply the
+// difference after React lays out the remaining controls, before the next paint.
+export function visibleJournalButtonTop(button) {
+  if (!button) return null;
+  const rect = button.getBoundingClientRect();
+  const view = button.ownerDocument.defaultView;
+  return rect.bottom > 0 && rect.top < view.innerHeight ? rect.top : null;
+}
+
+export function restoreJournalButtonTop(button, top, focus = false) {
+  if (top == null || !button?.isConnected) return;
+  if (focus) button.focus({preventScroll: true});
+  const delta = button.getBoundingClientRect().top - top;
+  if (Math.abs(delta) >= 1) {
+    button.ownerDocument.defaultView.scrollBy({top: delta, behavior: 'instant'});
+  }
+}
+
 // Validation is an intentional navigation: take the user to the missing item.
 export function focusJournalValidation(message, doc = document, fieldKey) {
   const pane = doc.querySelector('.detail-pane');
