@@ -1,5 +1,5 @@
 // Keep validation messages visible without changing journal data or validation.
-export function StickyJournalNotice({ React, message, Icon }) {
+export function StickyJournalNotice({ React, message, Icon, confirmedHeight = 0 }) {
   const ref = React.useRef(null);
   React.useLayoutEffect(() => {
     const notice = ref.current, main = notice?.closest('main');
@@ -17,6 +17,11 @@ export function StickyJournalNotice({ React, message, Icon }) {
     if (footer) observer.observe(footer);
     window.addEventListener('resize', update);
     return () => { observer.disconnect(); window.removeEventListener('resize', update); main.style.removeProperty('--journal-notice-height'); main.style.removeProperty('--journal-calendar-bottom-space'); };
-  }, [message]);
-  return React.createElement('div', { ref, role: 'alert', className: 'notice error journal-sticky-notice' }, React.createElement(Icon, { size: 18 }), React.createElement('span', null, message));
+  }, [message, confirmedHeight]);
+  return React.createElement('div', {
+    ref,
+    role: confirmedHeight ? 'status' : 'alert',
+    className: confirmedHeight ? 'notice journal-sticky-notice' : 'notice error journal-sticky-notice',
+    style: confirmedHeight ? {minHeight: `min(${confirmedHeight}px, 25dvh)`, boxSizing: 'border-box'} : undefined,
+  }, React.createElement(Icon, { size: 18 }), React.createElement('span', null, message));
 }
