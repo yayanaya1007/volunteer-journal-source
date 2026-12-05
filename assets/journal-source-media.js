@@ -1,4 +1,5 @@
 import {unzipSync, strFromU8} from './source-layout-zip.js';
+import {journalCountsFromRows} from './journal-count-import.js';
 import {tripEntriesFromCells} from './journal-trip-import.js?v=20261107-shared-hour-v4';
 
 export function matchImportedMediaRecord(records, media) {
@@ -96,6 +97,12 @@ export function extractHwpxJournalMedia(bytes, records) {
         const rows=children(node).filter(part=>part.localName==='tr');
         const cells=row=>children(row).filter(part=>part.localName==='tc');
         const header=rows[0]&&cells(rows[0]).map(cell=>textOf(cell).replace(/\s/g,''));
+        if (header?.includes('상담인원') && header.includes('신규봉사자등록인원')) {
+          const index = byDate.get(currentDate);
+          if (index !== undefined) {
+            pages[index].counts = journalCountsFromRows(rows.map(row => cells(row).map(cellParagraphText)));
+          }
+        }
         if(header?.length===3&&header[0]==='시간'&&header[1]==='구분'&&header[2]==='활동내용'){
           const index=byDate.get(currentDate);
           if(index!==undefined&&rows.slice(1).every(row=>cells(row).length===3)){

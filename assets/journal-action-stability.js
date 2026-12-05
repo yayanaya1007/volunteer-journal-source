@@ -58,7 +58,11 @@ export function focusJournalValidation(message, doc = document, fieldKey) {
   }
   else if (message.includes('활동시간') || message.includes('시작·종료 시간')) target = [...pane.querySelectorAll('input[type="time"]')].find(input => !input.closest('.trip-edit') && !input.value) || field('시작시간');
   if (!target) return false;
-  target.scrollIntoView({block:'center',behavior:'auto'});
+  const rect = target.getBoundingClientRect?.();
+  const toolbarBottom = Math.max(0, doc.querySelector('.topbar')?.getBoundingClientRect?.().bottom || 0);
+  if (!rect || rect.top < toolbarBottom || rect.bottom > doc.defaultView.innerHeight) {
+    target.scrollIntoView({block:'center',behavior:'auto'});
+  }
   // A time input seeds a default on focus. Validation must not fill it in.
   if (target.type !== 'time') target.focus({preventScroll:true});
   return true;

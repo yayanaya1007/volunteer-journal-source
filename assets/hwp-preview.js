@@ -1,4 +1,4 @@
-import {extractHwpxJournalMedia} from './journal-source-media.js?v=20261107-evidence-background-v6';
+import {extractHwpxJournalMedia} from './journal-source-media.js?v=20261205-results';
 import initHwp, { HwpDocument } from './rhwp-VciUJEJo.js';
 import { openCachedSourceDocument } from './hwpx-source-layout.js?v=20261204-original-pages';
 import { openFixedFormPreview } from './fixed-form-preview.js';
