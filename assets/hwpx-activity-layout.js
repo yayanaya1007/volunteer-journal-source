@@ -60,6 +60,25 @@ export function createActivityLayout(header) {
     styles.set(key, id);
     return id;
   }
+  function tightenBlankLines(detailTable) {
+    // The exporter clones one day's section before filling its tables. Adjust only
+    // empty top-level paragraphs, which set the gaps between the printed sections.
+    const day = detailTable.parentElement.parentElement.parentElement;
+    for (const paragraph of day.children) {
+      if (paragraph.localName !== 'p') continue;
+      const runs = Array.from(paragraph.children).filter(node => node.localName === 'run');
+      if (!runs.length || runs.some(run => run.childElementCount)) continue;
+      for (const run of runs) {
+        const id = run.getAttribute('charPrIDRef');
+        const style = nodes(header, HH, 'charPr').find(node => node.getAttribute('id') === id);
+        if (!style) continue;
+        const height = size(style, 'height');
+        const reduced = Math.max(400, Math.round(height * 0.65));
+        if (reduced < height) run.setAttribute('charPrIDRef', variant('charPr', id, reduced,
+          copy => copy.setAttribute('height', String(reduced))));
+      }
+    }
+  }
   return function fitActivity(record, detailTable, tripTable, tripRow, details, hasTripPhoto = false) {
     const detailRow = nodes(detailTable, HP, 'tr')[1];
     const hasTrip = hasTripPhoto || record.types?.includes('출장') || record.trips?.some(trip =>
@@ -79,17 +98,18 @@ export function createActivityLayout(header) {
     const defaultHeight = height + 1550;
     const originalLines = estimateLines(text, (width - 120) / originalSize, emWidth);
     // Only use space from an empty trip row when normal-size text needs it.
-    const freedTripHeight = !hasTrip && originalLines * originalSize > defaultHeight
-      ? compactEmptyTripRow(tripTable, tripRow) : 0;
+    const crowded = originalLines * originalSize > defaultHeight;
+    if (crowded) tightenBlankLines(detailTable);
+    const freedTripHeight = !hasTrip && crowded ? compactEmptyTripRow(tripTable, tripRow) : 0;
     const availableHeight = defaultHeight + freedTripHeight;
     for (let step = 0; step <= 7; step++) {
       const fontSize = Math.round(originalSize * (1 - step * 0.05));
-      const spacing = 100 - step * 2;
+      const spacing = crowded ? Math.min(97, 100 - step * 2) : 100;
       const lines = step ? estimateLines(text, (width - 120) / fontSize, emWidth) : originalLines;
       if (fontSize + (lines - 1) * fontSize * spacing / 100 > availableHeight) continue;
-      if (step) {
-        run.setAttribute('charPrIDRef', variant('charPr', originalId, fontSize,
-          style => style.setAttribute('height', String(fontSize))));
+      if (step) run.setAttribute('charPrIDRef', variant('charPr', originalId, fontSize,
+        style => style.setAttribute('height', String(fontSize))));
+      if (step || crowded) {
         paragraph.setAttribute('paraPrIDRef', variant('paraPr', paragraph.getAttribute('paraPrIDRef'), spacing, style => {
           for (const line of nodes(style, HH, 'lineSpacing')) line.setAttribute('value', String(spacing));
           nodes(style, HH, 'breakSetting')[0].setAttribute('breakLatinWord', 'BREAK_WORD');

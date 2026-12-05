@@ -1,5 +1,5 @@
 import {journalCountsFromText} from './journal-count-import.js';
-import {createActivityLayout} from './hwpx-activity-layout.js?v=20261205-trip-height';
+import {createActivityLayout} from './hwpx-activity-layout.js?v=20261205-dense-day';
 import {JournalOriginControls,originLabel,toggleJournalOrigin} from './journal-calendar-origin.js?v=20261205-marks';
 import {prepareTripPurpose} from './hwpx-trip-purpose.js?v=20261205-purpose';
 import {validateActivityCounts, requiredCountLabels, canEnterActivityCount, activityCountTypeNotices, needsConsultationDetailCategory, changeActivityType} from './journal-activity-counts.js?v=20261204-field-hints';
