@@ -10,7 +10,24 @@ export function planJournalRecordImport(existing, incoming, mode = 'empty') {
 }
 
 export function keepJournalImportAsset(asset, plan, replacementIds) {
-  return !(plan.mode === 'overwrite' && ['photo', 'source-signature'].includes(asset.kind) && replacementIds.has(asset.sourceId || '') && plan.accepted.some(record => record.date === asset.date));
+  return !(plan.mode === 'overwrite' && asset.kind === 'source-signature' && replacementIds.has(asset.sourceId || '') && plan.accepted.some(record => record.date === asset.date));
+}
+
+export function relinkJournalImportPhotos(assets, existing, incoming) {
+  const before = new Map(existing.map(record => [record.date, record.trips || []]));
+  const after = new Map(incoming.map(record => [record.date, record.trips || []]));
+  return assets.map(asset => {
+    if (asset.kind !== 'photo' || !asset.tripId || !after.has(asset.date)) return asset;
+    const trips = after.get(asset.date);
+    if (trips.some(trip => trip.id === asset.tripId)) return asset;
+    const previous = before.get(asset.date) || [];
+    const original = previous.find(trip => trip.id === asset.tripId);
+    const matches = original ? trips.filter(trip => trip.start === original.start && trip.end === original.end) : [];
+    const exact = matches.filter(trip => trip.place === original.place && trip.purpose === original.purpose);
+    const match = exact.length === 1 ? exact[0] : matches.length === 1 ? matches[0] :
+      original && previous.length === 1 && trips.length === 1 ? trips[0] : null;
+    return {...asset, tripId: match?.id || ''};
+  });
 }
 
 export function missingJournalTrips(existing, incoming, sourceId) {
@@ -27,7 +44,7 @@ export function chooseJournalImportMode(dates, missingTripDates = [], missingPho
     dialog.setAttribute('aria-label', '기존 일지와 겹치는 날짜 처리');
     const heading = document.createElement('h2'); heading.textContent = '이미 작성한 날짜가 있습니다';
     const help = document.createElement('p'); help.textContent = `겹치는 ${dates.length}일: ${dates.join(', ')}. 기존 내용을 덮어쓸까요, 비어 있는 날짜만 넣을까요?`;
-    const note = document.createElement('p'); note.textContent = '비어 있는 날짜만 넣으면 직접 작성한 일지와 기존 사진·서명을 그대로 유지합니다.';
+    const note = document.createElement('p'); note.textContent = '비어 있는 날짜만 넣으면 직접 작성한 일지와 기존 사진·서명을 그대로 유지합니다. 덮어써도 기존 출장사진은 남고 새 사진은 해당 날짜에 추가됩니다.';
     const actions = document.createElement('div'); actions.className = 'journal-import-choice-actions';
     let settled = false;
     const finish = mode => { if (settled) return; settled = true; dialog.close(); dialog.remove(); resolve(mode); };
@@ -72,7 +89,8 @@ export function chooseJournalImportMode(dates, missingTripDates = [], missingPho
     };
     const choices = [['empty', '비어 있는 날짜만 넣기']];
     if (missingTripDates.length) choices.push(['trips', `빈 출장내역 날짜 선택 (${missingTripDates.length}일)`]);
-    if (missingPhotoDates.length) choices.push(['photos', `빈 출장사진 날짜 선택 (${missingPhotoDates.length}일)`]);
+    if (missingPhotoDates.length) choices.push(['photos', `빈 출장사진 날짜 선택 (${missingPhotoDates.length}일)`],
+      [{mode: 'photos', dates: missingPhotoDates}, `빈 출장사진 모두 복구 (${missingPhotoDates.length}일)`]);
     choices.push(['overwrite', '덮어쓰기'], ['cancel', '취소']);
     for (const [mode, label] of choices) {
       const button = document.createElement('button'); button.type = 'button'; button.textContent = label;
