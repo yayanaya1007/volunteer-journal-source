@@ -1,5 +1,5 @@
 import {journalCountsFromText} from './journal-count-import.js';
-import {createActivityLayout} from './hwpx-activity-layout.js?v=20261205-dense-day';
+import {createActivityLayout} from './hwpx-activity-layout.js?v=20261206-readable';
 import {JournalOriginControls,originLabel,toggleJournalOrigin} from './journal-calendar-origin.js?v=20261205-marks';
 import {prepareTripPurpose} from './hwpx-trip-purpose.js?v=20261205-purpose';
 import {validateActivityCounts, requiredCountLabels, canEnterActivityCount, activityCountTypeNotices, needsConsultationDetailCategory, changeActivityType} from './journal-activity-counts.js?v=20261204-field-hints';
@@ -269,19 +269,49 @@ let hoursCell=ch(table,tripRow+tripRows,col);
 if(hoursCell){setFormulaResult(hoursCell,'');let dailyMinutes=includeDailyHours&&record?recordMinutes(record):null;fillCellLines(hoursCell,dailyMinutes===null?['']:[String(Number((dailyMinutes/60).toFixed(1)))]);oh(hoursCell,'run').forEach(run=>run.setAttribute('charPrIDRef','15'));}
 }
 }
-if(includeDailyHours){let sumRange=(start,end)=>records.reduce((sum,record)=>{let day=+record.date.slice(-2);if(day<start||day>end)return sum;let minutes=recordMinutes(record);return minutes===null?sum:sum+minutes;},0),topHoursRow=5+topActivityExtra+topTripExtra,bottomHoursRow=10+topActivityExtra+topTripExtra+bottomActivityExtra+bottomTripExtra,topExtra=ch(table,topHoursRow,17),bottomExtra=ch(table,bottomHoursRow,16);if(topExtra){let rowTotal=String(Number((sumRange(1,16)/60).toFixed(1)));setFormulaResult(topExtra,rowTotal);sh(topExtra,[rowTotal]);oh(topExtra,'run').forEach(run=>run.setAttribute('charPrIDRef',subtotalCharId));let sub=oh(topExtra,'subList')[0],margin=oh(topExtra,'cellMargin')[0];sub?.setAttribute('lineWrap','SQUEEZE');if(margin){margin.setAttribute('left','0');margin.setAttribute('right','0');}}if(bottomExtra){let rowTotal=String(Number((sumRange(17,31)/60).toFixed(1)));setFormulaResult(bottomExtra,rowTotal);sh(bottomExtra,[rowTotal]);oh(bottomExtra,'run').forEach(run=>run.setAttribute('charPrIDRef','15'));}}else{
-let topRow=5+topActivityExtra+topTripExtra,bottomRow=10+topActivityExtra+topTripExtra+bottomActivityExtra+bottomTripExtra,last=ch(table,topRow,16),extra=ch(table,topRow,17);
-for(let cell of [last,extra,ch(table,bottomRow,16)])if(cell){for(let control of oh(cell,'ctrl'))control.remove();sh(cell,[]);}
-if(last&&extra){
-let span=oh(last,'cellSpan')[0],size=oh(last,'cellSz')[0],extraSize=oh(extra,'cellSz')[0];
-if(span&&size&&extraSize){
-span.setAttribute('colSpan','2');
-size.setAttribute('width',String(Number(size.getAttribute('width')||0)+Number(extraSize.getAttribute('width')||0)));
-last.setAttribute('borderFillIDRef',extra.getAttribute('borderFillIDRef')||last.getAttribute('borderFillIDRef'));
-extra.remove();
+const topHoursRow=5+topActivityExtra+topTripExtra;
+const bottomHoursRow=10+topActivityExtra+topTripExtra+bottomActivityExtra+bottomTripExtra;
+const day16Cell=ch(table,topHoursRow,16),topSubtotal=ch(table,topHoursRow,17),bottomSubtotal=ch(table,bottomHoursRow,16);
+const workedOn16=records.some(record=>Number(record.date.slice(-2))===16 &&
+  (recordMinutes(record)>0 || tripsFor(record).length>0));
+if(includeDailyHours){
+  const sumRange=(start,end)=>records.reduce((minutes,record)=>{
+    const day=Number(record.date.slice(-2));
+    return day>=start&&day<=end?minutes+(recordMinutes(record)??0):minutes;
+  },0);
+  for(const [cell,start,end] of [[topSubtotal,1,16],[bottomSubtotal,17,31]]){
+    if(!cell)continue;
+    const hours=String(Number((sumRange(start,end)/60).toFixed(1)));
+    setFormulaResult(cell,hours);
+    sh(cell,[hours]);
+    oh(cell,'run').forEach(run=>run.setAttribute('charPrIDRef',cell===topSubtotal&&workedOn16?subtotalCharId:'15'));
+    if(cell===topSubtotal){
+      const sub=oh(cell,'subList')[0],margin=oh(cell,'cellMargin')[0];
+      sub?.setAttribute('lineWrap','SQUEEZE');
+      if(margin){margin.setAttribute('left','0');margin.setAttribute('right','0');}
+    }
+  }
+}else{
+  for(const cell of [day16Cell,topSubtotal,bottomSubtotal])if(cell){
+    for(const control of oh(cell,'ctrl'))control.remove();
+    sh(cell,[]);
+  }
 }
+if((!includeDailyHours||!workedOn16)&&day16Cell&&topSubtotal){
+  // Preserve the subtotal formula in daily mode and the original blank cell in totals-only mode.
+  const sz=oh(topSubtotal,'cellSz')[0],leftSz=oh(day16Cell,'cellSz')[0];
+  const kept=includeDailyHours?topSubtotal:day16Cell;
+  oh(kept,'cellSpan')[0].setAttribute('colSpan','2');
+  oh(kept,'cellAddr')[0].setAttribute('colAddr','16');
+  oh(kept,'cellSz')[0].setAttribute('width',String(Number(sz.getAttribute('width'))+Number(leftSz.getAttribute('width'))));
+  kept.setAttribute('borderFillIDRef',topSubtotal.getAttribute('borderFillIDRef'));
+  for(const param of oh(topSubtotal,'stringParam')){
+    if(['Formula','Command'].includes(param.getAttribute('name')))
+      param.textContent=param.textContent.replace('B?:Q?','B?:P?');
+  }
+  (includeDailyHours?day16Cell:topSubtotal).remove();
 }
-}let totalHours=Number((totalMinutes/60).toFixed(1)),totalText=String(totalHours),summaryCell=ch(table,12+topActivityExtra+topTripExtra+bottomActivityExtra+bottomTripExtra,15);
+let totalHours=Number((totalMinutes/60).toFixed(1)),totalText=String(totalHours),summaryCell=ch(table,12+topActivityExtra+topTripExtra+bottomActivityExtra+bottomTripExtra,15);
 summaryCell&&sh(summaryCell,[totalText+'시간']);
 for(let row of allRows){let cells=Array.from(row.children).filter(x=>x.localName==='tc'),label=cells[0]&&oh(cells[0],'t').map(x=>x.textContent||'').join('').replace(/\s/g,'');if(label==='활동가'||label==='확인자')for(let cell of cells)oh(cell,'cellSz')[0]?.setAttribute('height','3473');}
 let tableSize=oh(table,'sz')[0];if(tableSize){let height=allRows.reduce((sum,row)=>{let cells=Array.from(row.children).filter(x=>x.localName==='tc'),single=cells.filter(cell=>Number(oh(cell,'cellSpan')[0]?.getAttribute('rowSpan')||1)===1),sizes=(single.length?single:cells).map(cell=>Number(oh(cell,'cellSz')[0]?.getAttribute('height')||0)/(single.length?1:Number(oh(cell,'cellSpan')[0]?.getAttribute('rowSpan')||1)));return sum+Math.max(0,...sizes);},0);tableSize.setAttribute('height',String(Math.round(height)));}
