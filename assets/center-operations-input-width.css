@@ -1,6 +1,20 @@
-.operations-linkage-table th:nth-child(8){width:155px!important}
+.operations-linkage-table{min-width:1340px!important}
+.operations-linkage-table thead tr:first-child th:nth-child(1){width:64px!important}
+.operations-linkage-table thead tr:first-child th:nth-child(2){width:285px!important}
+.operations-linkage-table thead tr:first-child th:nth-child(3){width:260px!important}
+.operations-linkage-table thead tr:first-child th:nth-child(4){width:550px!important}
+.operations-linkage-table thead tr:first-child th:nth-child(5){width:56px!important}
+.operations-linkage-table thead tr:first-child th:nth-child(6){width:50px!important}
+.operations-linkage-table thead tr:nth-child(2) th:nth-child(6){width:75px!important}
+.operations-linkage-table thead tr:nth-child(2) th:nth-child(7){width:155px!important}
+.operations-linkage-table thead tr:nth-child(2) th:nth-child(8){width:320px!important}
+.operations-linkage-table tbody td:nth-child(8){width:155px!important}
+.operations-linkage-table tbody td:nth-child(9){width:320px!important}
+.operations-linkage-table tbody td:nth-child(10){width:56px!important}
+.operations-linkage-table tbody td:nth-child(9) textarea{min-width:280px;min-height:76px}
+.operations-linkage-table tbody td:nth-child(10) select{min-width:42px;max-width:52px;padding:5px}
 .linked-people-inputs{min-width:140px;align-items:stretch}
 .linked-people-inputs label{grid-template-columns:minmax(0,1fr);gap:2px;min-width:0}
 .linked-people-inputs label span{font-size:11px;line-height:1.2}
 .linked-people-inputs input{box-sizing:border-box;width:100%;min-width:118px;min-height:36px;padding:7px 9px!important;font-size:14px!important}
-@media(max-width:800px){.operations-linkage-table th:nth-child(8){width:165px!important}.linked-people-inputs{min-width:150px}.linked-people-inputs input{font-size:16px!important}}
+@media(max-width:800px){.operations-linkage-table{min-width:1340px!important}.operations-linkage-table thead tr:nth-child(2) th:nth-child(8){width:320px!important}.linked-people-inputs input{font-size:16px!important}}
