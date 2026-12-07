@@ -50,17 +50,50 @@ function writeCell(xml,rowNum,column,value,{styleRow=6,keepFormula=false}={}){
 function clearRows(xml,from,to,keepCell){for(let r=from;r<=to;r++){const row=getRow(xml,r);if(!row)continue;for(const cell of [...row.children].filter(n=>n.localName==='c')){if(keepCell?.(r,colOf(cell.getAttribute('r')||''),cell))continue;clearContent(cell);}}}
 function setDimension(xml,rows,columns){const dim=xml.getElementsByTagNameNS(MAIN,'dimension').item(0);if(!dim)return;dim.setAttribute('ref',`A1:${columns}${Math.max(1,rows)}`);}
 function ensureRows(xml,lastRow,templateRowNumber){
-  const data=xml.getElementsByTagNameNS(MAIN,'sheetData').item(0);let current=rowsOf(xml);const model=getRow(xml,templateRowNumber)||current.at(-1);if(!model)return;
-  for(let n=(current.at(-1)?Number(current.at(-1).getAttribute('r')):0)+1;n<=lastRow;n++){
-    const row=model.cloneNode(true);row.setAttribute('r',String(n));for(const cell of [...row.children].filter(x=>x.localName==='c')){cell.setAttribute('r',`${colOf(cell.getAttribute('r')||'A1')}${n}`);clearContent(cell);}data.appendChild(row);
+  const data=xml.getElementsByTagNameNS(MAIN,'sheetData').item(0),current=rowsOf(xml),model=getRow(xml,templateRowNumber)||current.at(-1);if(!data||!model)return;
+  const existing=new Set(current.map(row=>Number(row.getAttribute('r'))));
+  for(let n=templateRowNumber;n<=lastRow;n++){
+    if(existing.has(n))continue;
+    const row=model.cloneNode(true);row.setAttribute('r',String(n));
+    for(const cell of [...row.children].filter(x=>x.localName==='c')){cell.setAttribute('r',`${colOf(cell.getAttribute('r')||'A1')}${n}`);clearContent(cell);}
+    const before=rowsOf(xml).find(item=>Number(item.getAttribute('r'))>n)||null;data.insertBefore(row,before);existing.add(n);
   }
 }
 function dataFor(month){
   const rows=read(`volunteer-journal:operations:${month}`,[]),extra=read(`volunteer-journal:operations-details:${month}`,{programRows:[],linkageRows:[]});
   const groups=read('volunteer-journal:centers',{}),centers=[...document.querySelectorAll('[aria-label="읍면동"] option')].map(o=>o.value).filter((v,i,a)=>v&&v!=='공동'&&a.indexOf(v)===i);
   const groupList=row=>[...new Set([...(row.selectedGroups||[]),...String(row.extraGroups||row.groupNames||'').split(/[\n,，;；]+/).map(clean).filter(Boolean)])];
+  const nameKey=value=>clean(value).toLocaleLowerCase();
+  const valueKey=value=>String(value||'').normalize('NFKC').replace(/\s+/g,'').replace(/[·•,，.。()（）:：;；\-_/]/g,'').toLocaleLowerCase();
+  const unique=values=>{const found=new Map();for(const value of values){const text=clean(value),key=valueKey(text);if(key&&!found.has(key))found.set(key,text);}return [...found.values()];};
+  const mergeNames=(...sources)=>{const found=new Map();for(const value of sources.flat()){const text=clean(value),key=nameKey(text);if(key&&!found.has(key))found.set(key,text);}return [...found.values()];};
+  const mergeActivities=(...sources)=>unique(sources.flatMap(source=>String(source||'').split(/\r?\n/).map(clean).filter(Boolean)));
+  const hubLabel=(town,name)=>{const root=String(town||'').trim().replace(/[읍면동]$/,'');const label=clean(name);return !!root&&town!=='공동'&&[root+'거점',root+'거점캠프',town+'거점',town+'거점캠프'].some(value=>label===clean(value));};
+  const displayGroup=(town,name)=>{const text=clean(name);if(town==='연무읍'&&text==='연무읍 여성의용소방대')return '연무여성 의용소방대';if(text===`${town} 거점캠프`)return town.replace(/[읍면동]$/,'')+'거점';return text.startsWith(`${town} `)?text.slice(town.length+1):text;};
   const townIndex=town=>{const i=centers.indexOf(town);return i<0?centers.length+1:i;};
-  const active=[...rows].filter(r=>r.town||r.category||r.activities||r.participants||r.participationCount||groupList(r).length).sort((a,b)=>townIndex(a.town)-townIndex(b.town));
+  const manual=[...rows].filter(r=>r.town||r.category||r.activities||r.participants||r.participationCount||groupList(r).length).sort((a,b)=>townIndex(a.town)-townIndex(b.town));
+  const linkageRows=(Array.isArray(extra.linkageRows)?extra.linkageRows:[]).filter(row=>row&&[row.recipientCategory,row.recipient,row.recipientAddress,row.providerAddress,row.date,row.participants,row.hours,row.activity,row.registered,...(Array.isArray(row.selectedGroups)?row.selectedGroups:[]),row.extraGroups].some(value=>String(value||'').trim()));
+  const linkagesByTown=new Map();for(const row of linkageRows){const town=clean(row.town);if(!town)continue;const list=linkagesByTown.get(town)||[];list.push(row);linkagesByTown.set(town,list);}
+  const townNames=[...new Set([...manual.map(row=>clean(row.town)),...linkagesByTown.keys()].filter(Boolean))].sort((a,b)=>townIndex(a)-townIndex(b));
+  const active=townNames.map(town=>{
+    const townRows=manual.filter(row=>clean(row.town)===town),base=townRows[0]||{town,category:'',selectedGroups:[],extraGroups:'',participants:'',participationCount:'',activities:'',operatingExpense:'',materialExpense:'',mealExpense:'',otherExpense:''};
+    const links=linkagesByTown.get(town)||[],hasLinks=links.length>0;
+    const linkNames=unique(links.flatMap(row=>[...(Array.isArray(row.selectedGroups)?row.selectedGroups:[]),...String(row.extraGroups||'').split(/[\n,，;；]+/)].map(name=>displayGroup(town,name))));
+    const listedNames=mergeNames(...townRows.map(groupList).map(names=>names.filter(name=>!hubLabel(town,name))),linkNames.filter(name=>!hubLabel(town,name)));
+    const eventMap=new Map(),days=new Set();let linkedPeople=0;
+    for(const row of links){
+      linkedPeople+=int(row.participants);
+      const rawDate=clean(row.date),iso=rawDate.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/),short=[...rawDate.matchAll(/(\d{1,2})\s*[./월-]\s*(\d{1,2})/g)].at(-1),day=iso?`${iso[1]}-${Number(iso[2])}-${Number(iso[3])}`:short?`${Number(short[1])}-${Number(short[2])}`:'';
+      days.add(day||`untimed:${row.id||eventMap.size}`);
+      const activities=String(row.activity||'').split(/\r?\n/).map(clean).filter(Boolean),eventActivity=activities.map(valueKey).filter(Boolean).sort().join('|'),eventKey=day&&eventActivity?`${day}|${eventActivity}`:`row:${row.id||eventMap.size}`;
+      const event=eventMap.get(eventKey)||new Set();
+      for(const name of [...(Array.isArray(row.selectedGroups)?row.selectedGroups:[]),...String(row.extraGroups||'').split(/[\n,，;；]+/)].map(name=>displayGroup(town,name)).filter(clean))event.add(valueKey(name));
+      eventMap.set(eventKey,event);
+    }
+    const groupCount=hasLinks?[...eventMap.values()].reduce((sum,names)=>sum+names.size,0):mergeNames(...townRows.map(groupList)).length;
+    const activities=mergeActivities(...townRows.map(row=>row.activities),...links.map(row=>row.activity));
+    return {...base,town,selectedGroups:[],extraGroups:listedNames.join('\n'),groupCount,participants:hasLinks?linkedPeople:townRows.reduce((sum,row)=>sum+int(row.participants),0),participationCount:hasLinks?days.size:townRows.reduce((sum,row)=>sum+int(row.participationCount),0),activities:activities.join('\n'),operatingExpense:townRows.reduce((sum,row)=>sum+int(row.operatingExpense),0),materialExpense:townRows.reduce((sum,row)=>sum+int(row.materialExpense),0),mealExpense:townRows.reduce((sum,row)=>sum+int(row.mealExpense),0),otherExpense:townRows.reduce((sum,row)=>sum+int(row.otherExpense),0)};
+  });
   const sum=key=>active.reduce((total,row)=>total+int(row[key]),0);
   const expense=active.reduce((total,row)=>total+['operatingExpense','materialExpense','mealExpense','otherExpense'].reduce((part,key)=>part+int(row[key]),0),0);
   const notes=row=>[['운영비',row.operatingExpense],['재료비',row.materialExpense],['급식비',row.mealExpense],['기타',row.otherExpense]].filter(([,v])=>v).map(([label,v])=>`${label}: ${v}`).join('\n');
@@ -72,13 +105,13 @@ function dataFor(month){
 function populateMain(xml,data){
   const titleRow=getRow(xml,2);if(titleRow)writeCell(xml,2,'A',`${Number(data.month.slice(5))}월 자원봉사 읍면동 운영 현황`,{styleRow:2});
   const formulaRow=getRow(xml,5);if(formulaRow){
-    writeCell(xml,5,'B','계',{styleRow:5});writeCell(xml,5,'D',data.active.reduce((s,r)=>s+data.groupList(r).length,0),{styleRow:5,keepFormula:true});writeCell(xml,5,'F',data.sum('participants'),{styleRow:5,keepFormula:true});writeCell(xml,5,'G',data.sum('participationCount'),{styleRow:5,keepFormula:true});writeCell(xml,5,'I',`총 사용액: ${data.expense.toLocaleString('ko-KR')}`,{styleRow:5});
+    writeCell(xml,5,'B','계',{styleRow:5});writeCell(xml,5,'D',data.active.reduce((s,r)=>s+(r.groupCount??data.groupList(r).length),0),{styleRow:5,keepFormula:true});writeCell(xml,5,'F',data.sum('participants'),{styleRow:5,keepFormula:true});writeCell(xml,5,'G',data.sum('participationCount'),{styleRow:5,keepFormula:true});writeCell(xml,5,'I',`총 사용액: ${data.expense.toLocaleString('ko-KR')}`,{styleRow:5});
   }
   const template=getRow(xml,6);if(!template)throw new Error('엑셀 읍면동 표의 입력 행을 찾지 못했습니다.');
   const last=Math.max(rowsOf(xml).reduce((n,row)=>Math.max(n,Number(row.getAttribute('r'))),0),data.active.length+5);ensureRows(xml,last,6);clearRows(xml,6,last);
   for(const [i,row] of data.active.entries()){
     const rn=i+6,names=data.groupList(row);
-    [['A',row.category],['B',i===0?'논산시':''],['C',row.town],['D',names.length],['E',names.join('\n')],['F',int(row.participants)],['G',int(row.participationCount)],['H',row.activities],['I',data.notes(row)]].forEach(([col,value])=>writeCell(xml,rn,col,value,{styleRow:6}));
+    [['A',row.category],['B',i===0?'논산시':''],['C',row.town],['D',row.groupCount??names.length],['E',names.join('\n')],['F',int(row.participants)],['G',int(row.participationCount)],['H',row.activities],['I',data.notes(row)]].forEach(([col,value])=>writeCell(xml,rn,col,value,{styleRow:6}));
   }
   const ws=xml.getElementsByTagNameNS(MAIN,'worksheet').item(0);setDimension(xml,last,'J');return ws;
 }
