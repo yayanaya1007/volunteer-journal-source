@@ -1,4 +1,4 @@
-import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from '../assets/source-layout-zip.js';
 
 const HP = 'http://www.hancom.co.kr/hwpml/2011/paragraph';
 const monthInput = () => document.querySelector('input[aria-label="운영현황 보고 월"]')?.value || '';
@@ -221,6 +221,10 @@ function updateLinkages(root, tables, data) {
     Array.from(paragraph.getElementsByTagNameNS(HP, 't')).map((node) => node.textContent || '').join('').includes('수요공급 연계실적'),
   );
   if (!linkHeading) throw new Error('원본 서식의 연계실적 제목을 찾지 못했습니다.');
+  const pageSetup = root.getElementsByTagNameNS(HP, 'secPr').item(0);
+  const headingRun = linkHeading.getElementsByTagNameNS(HP, 'run').item(0);
+  if (!pageSetup || !headingRun) throw new Error('원본 서식의 쪽 설정을 찾지 못했습니다.');
+  headingRun.insertBefore(pageSetup.cloneNode(true), headingRun.firstChild);
   linkHeading.setAttribute('pageBreak', '0');
   const linkParagraphs = Array.from(root.children).filter((paragraph) => {
     if (paragraph.namespaceURI !== HP || paragraph.localName !== 'p') return false;
@@ -247,7 +251,7 @@ function updateLinkages(root, tables, data) {
   }
 }
 
-async function exportReport() {
+async function buildReport() {
   const month = monthInput();
   if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('먼저 운영현황 보고 월을 선택해 주세요.');
   const data = dataForMonth(month);
@@ -270,7 +274,12 @@ async function exportReport() {
   files['Preview/PrvText.txt'] = strToU8(`${month} 논산시 읍면동별 수요공급 연계실적`);
   const entries = Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, [bytes, { level: name === 'mimetype' ? 0 : 6 }]]));
   const archive = zipSync(entries);
-  const blob = new Blob([archive], { type: 'application/haansofthwpx' });
+  return new Blob([archive], { type: 'application/haansofthwpx' });
+}
+
+async function exportReport() {
+  const blob = await buildReport();
+  const month = monthInput();
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -278,6 +287,8 @@ async function exportReport() {
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
+
+window.centerOperationsBuildHwpxPreview = buildReport;
 
 document.addEventListener('click', (event) => {
   const origin = event.target;
