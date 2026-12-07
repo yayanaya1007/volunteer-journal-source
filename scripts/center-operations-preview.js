@@ -8,7 +8,7 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp
 const num = value => Math.max(0, Number.parseInt(String(value ?? ''), 10) || 0);
 const money = value => num(value).toLocaleString('ko-KR');
 const colName = index => { let name = ''; for (let n = index + 1; n; n = Math.floor((n - 1) / 26)) name = String.fromCharCode(65 + ((n - 1) % 26)) + name; return name; };
-const centers = () => [...new Set([...document.querySelectorAll('[aria-label="연계실적 읍면"] option')].map(o => o.value).filter(Boolean).filter(v => v !== '공동'))];
+const centers = () => Array.from(document.querySelectorAll('.centers-page #center-select option'), option => option.value);
 const rowGroups = row => [...new Set([...(row.selectedGroups || []), ...String(row.extraGroups || row.groupNames || '').split(/[\n,，;；]+/).map(x => x.trim()).filter(Boolean)])];
 const reportRows = month => load(`volunteer-journal:operations:${month}`, []).filter(Boolean);
 const extras = month => load(`volunteer-journal:operations-details:${month}`, { programRows: [], linkageRows: [] });
