@@ -54,7 +54,7 @@ function mount() {
   saveButton.addEventListener('click',()=>{const month=monthInput()?.value||'',town=camp.value;if(!month||!town||town==='__all__'){status.textContent='화면에 볼 거점에서 읍면동을 먼저 골라 주세요.';return;}const item={id:crypto.randomUUID(),month,town,savedAt:new Date().toISOString(),data:rowsFor(month,town)};const all=read(key,[]);write(key,[item,...all]);refreshSnapshots();saved.value=item.id;status.textContent=`${town} 저장자료를 보관했어요.`;});
   loadButton.addEventListener('click',()=>{const month=monthInput()?.value||'',town=camp.value,id=saved.value;if(town==='__all__'){status.textContent='자료를 불러올 읍면동을 먼저 골라 주세요.';return;}const item=read(key,[]).find(value=>value.id===id);if(!item){status.textContent='불러올 저장자료를 선택해 주세요.';return;}const current=rowsFor(month,town);if(current.rows.length||current.programs.length||current.links.length){const backup={id:crypto.randomUUID(),month,town,savedAt:new Date().toISOString(),data:current,automaticBackup:true};write(key,[backup,...read(key,[])]);}setRows(month,town,item.data);status.textContent=`${town} 자료를 불러왔어요. 화면을 새로 고칠게요.`;window.location.reload();});
   const choicesObserver=new MutationObserver(queueRefresh);choicesObserver.observe(document.body,{childList:true,subtree:true});
-  let initialAttempts=0;const initialRefresh=setInterval(()=>{refreshTowns();applyTownView();if(townOptions().length||++initialAttempts>40)clearInterval(initialRefresh);},250);
+  let initialAttempts=0;const initialRefresh=setInterval(()=>{refreshTowns();applyTownView();refreshSnapshots();if(townOptions().length||++initialAttempts>40)clearInterval(initialRefresh);},250);
   applyTownView();
 }
 
