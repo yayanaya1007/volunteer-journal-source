@@ -498,12 +498,48 @@ function readJson(key, fallback) {
 function dataForMonth(month) {
   const rows2 = readJson(`volunteer-journal:operations:${month}`, []);
   const extras = readJson(`volunteer-journal:operations-details:${month}`, {});
-  const programs = (Array.isArray(extras.programRows) ? extras.programRows : []).filter(
-    (row) => text(row.program) || text(row.content) || text(row.participants) || text(row.date)
-  );
   const links = (Array.isArray(extras.linkageRows) ? extras.linkageRows : []).filter(
     (row) => text(row.town) || text(row.recipientCategory) || text(row.recipient) || text(row.recipientAddress) || text(row.providerAddress) || text(row.date) || text(row.participants) || text(row.hours) || text(row.activity) || Array.isArray(row.selectedGroups) && row.selectedGroups.length || text(row.extraGroups)
   );
+  const normalizeActivity = (value) => text(value).normalize("NFKC").replace(/[\s·•,，.。()（）\-_/]/g, "");
+  const dayKey = (value) => {
+    const raw = text(value);
+    const iso = raw.match(/^\d{4}-(\d{1,2})-(\d{1,2})$/);
+    if (iso) return `${Number(iso[1])}-${Number(iso[2])}`;
+    const short = raw.match(/(\d{1,2})\s*[./월-]\s*(\d{1,2})/);
+    return short ? `${Number(short[1])}-${Number(short[2])}` : normalizeActivity(raw);
+  };
+  const hasTownHub = (row) => {
+    const town = text(row.town);
+    const root = town.replace(/[읍면동]$/, "");
+    if (!root || town === "공동") return false;
+    const names = [
+      ...(Array.isArray(row.selectedGroups) ? row.selectedGroups.map((name) => groupLabel(town, text(name))) : []),
+      ...String(row.extraGroups || "").split(/\r?\n/).map((name) => name.replace(/^\s*[•·-*]\s*/, "").trim())
+    ];
+    return names.some((name) => [root + "거점", root + "거점캠프", town + "거점", town + "거점캠프"].includes(normalizeActivity(name)));
+  };
+  const usedPrograms = new Set();
+  const programs = [];
+  for (const link of links.filter(hasTownHub)) {
+    const town = text(link.town), activity = text(link.activity);
+    if (!activity) continue;
+    const source = (Array.isArray(extras.programRows) ? extras.programRows : []).find((row) => {
+      if (usedPrograms.has(row.id) || text(row.center) !== town || !activity || normalizeActivity(row.content) !== normalizeActivity(activity)) return false;
+      if (text(row.date) && text(link.date) && dayKey(row.date) !== dayKey(link.date)) return false;
+      if (text(row.participants) && text(link.participants) && integer(row.participants) !== integer(link.participants)) return false;
+      return true;
+    });
+    if (source) usedPrograms.add(source.id);
+    programs.push({
+      id: `hub-${text(link.id)}`,
+      center: town,
+      program: source ? text(source.program) : activity,
+      content: activity,
+      participants: text(link.participants) || text(source && source.participants),
+      date: text(link.date) || text(source && source.date)
+    });
+  }
   const activeRows = (Array.isArray(rows2) ? rows2 : []).filter(
     (row) => text(row.category) || text(row.activities) || text(row.participants) || text(row.participationCount) || text(row.operatingExpense) || text(row.materialExpense) || text(row.mealExpense) || text(row.otherExpense) || Array.isArray(row.selectedGroups) && row.selectedGroups.length || text(row.extraGroups)
   );
@@ -683,7 +719,7 @@ function makeLinkageTable(baseTable, totalPrototype, groups, appendTotal, data) 
   replaceRows(baseTable, nextRows);
   return baseTable;
 }
-function updateLinkages(root, tables, data) {
+function updateLinkages(root, tables, data, onlyLinkage = false) {
   if (tables.length < 4) throw new Error("\uC6D0\uBCF8 \uC11C\uC2DD\uC758 \uC74D\uBA74\uB3D9\uBCC4 \uC5F0\uACC4\uC2E4\uC801 \uD45C\uB97C \uCC3E\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.");
   const linkHeading = Array.from(root.children).find(
     (paragraph2) => paragraph2.namespaceURI === HP && paragraph2.localName === "p" && Array.from(paragraph2.getElementsByTagNameNS(HP, "t")).map((node) => node.textContent || "").join("").includes("\uC218\uC694\uACF5\uAE09 \uC5F0\uACC4\uC2E4\uC801")
@@ -711,15 +747,32 @@ function updateLinkages(root, tables, data) {
   table.setAttribute("id", String(nextTableId++));
   makeLinkageTable(table, totalPrototype, data.groups, data.links.length > 0, data);
   root.insertBefore(paragraph, insertionPoint);
-  const keptParagraphs = /* @__PURE__ */ new Set([linkHeading, paragraph]);
-  for (const child of Array.from(root.children)) {
-    if (child.namespaceURI === HP && child.localName === "p" && !keptParagraphs.has(child)) root.removeChild(child);
+  if (onlyLinkage) {
+    const keptParagraphs = /* @__PURE__ */ new Set([linkHeading, paragraph]);
+    for (const child of Array.from(root.children)) {
+      if (child.namespaceURI === HP && child.localName === "p" && !keptParagraphs.has(child)) root.removeChild(child);
+    }
   }
 }
-async function buildReport() {
+function removeLinkageSection(root) {
+  const heading = Array.from(root.children).find((child) => child.namespaceURI === HP && child.localName === "p" && Array.from(child.getElementsByTagNameNS(HP, "t")).map((node) => node.textContent || "").join("").includes("수요공급 연계실적"));
+  if (heading) root.removeChild(heading);
+  for (const paragraph of Array.from(root.children)) {
+    if (paragraph.namespaceURI !== HP || paragraph.localName !== "p") continue;
+    const table = paragraph.getElementsByTagNameNS(HP, "tbl").item(0);
+    if (table && rowTexts(rows(table)[0]).some((value) => /읍면/.test(value)) && rowTexts(rows(table)[0]).some((value) => /수요자/.test(value))) root.removeChild(paragraph);
+  }
+}
+async function buildReport(mode = "combined") {
   const month = monthInput();
   if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)) throw new Error("\uBA3C\uC800 \uC6B4\uC601\uD604\uD669 \uBCF4\uACE0 \uC6D4\uC744 \uC120\uD0DD\uD574 \uC8FC\uC138\uC694.");
   const data = dataForMonth(month);
+  if (mode === "camp") {
+    data.links = [];
+    data.groups = [];
+    data.linkagePeople = 0;
+  }
+  if (mode === "linkage") data.programs = [];
   const response = await fetch(new URL("./center-operations-template.hwpx", import.meta.url));
   if (!response.ok) throw new Error("\uC6D0\uBCF8 \uC6B4\uC601\uD604\uD669 \uC11C\uC2DD \uD30C\uC77C\uC744 \uBD88\uB7EC\uC624\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.");
   const source = new Uint8Array(await response.arrayBuffer());
@@ -732,35 +785,36 @@ async function buildReport() {
   const tables = allTables(root);
   if (tables.length < 4) throw new Error("\uC6D0\uBCF8 \uC6B4\uC601\uD604\uD669\uC758 \uD45C \uC11C\uC2DD\uC774 \uBD80\uC871\uD569\uB2C8\uB2E4.");
   updateTitle(root, month);
-  updateSummary(tables[0], data);
-  updatePrograms(tables[1], data);
-  updateLinkages(root, tables, data);
+  if (mode !== "linkage") {
+    updateSummary(tables[0], data);
+    updatePrograms(tables[1], data);
+  }
+  if (mode === "camp") removeLinkageSection(root);
+  else updateLinkages(root, tables, data, mode === "linkage");
   files["Contents/section0.xml"] = Ur(new XMLSerializer().serializeToString(xml));
-  files["Preview/PrvText.txt"] = Ur(`${month} \uB17C\uC0B0\uC2DC \uC74D\uBA74\uB3D9\uBCC4 \uC218\uC694\uACF5\uAE09 \uC5F0\uACC4\uC2E4\uC801`);
+  const previewTitle = mode === "linkage" ? "수요공급 연계실적" : mode === "camp" ? "거점캠프 운영현황" : "거점캠프 운영현황 및 수요공급 연계실적";
+  files["Preview/PrvText.txt"] = Ur(`${month} 논산시 ${previewTitle}`);
   const entries = Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, [bytes, { level: name === "mimetype" ? 0 : 6 }]]));
   const archive = hn(entries);
   return new Blob([archive], { type: "application/haansofthwpx" });
 }
-async function exportReport() {
-  const blob = await buildReport();
+async function exportReport(mode = "combined") {
+  const blob = await buildReport(mode);
   const month = monthInput();
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = `${month}_\uB17C\uC0B0\uC2DC_\uC218\uC694\uACF5\uAE09\uC5F0\uACC4\uC2E4\uC801.hwpx`;
+  const suffix = mode === "linkage" ? "수요공급연계실적" : mode === "camp" ? "거점캠프운영현황" : "거점캠프운영현황_수요공급연계실적";
+  anchor.download = `${month}_논산시_${suffix}.hwpx`;
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 window.centerOperationsBuildHwpxPreview = buildReport;
-document.addEventListener("click", (event) => {
-  const origin = event.target;
-  const button = origin instanceof Element ? origin.closest("button") : null;
-  if (!button || text(button.textContent) !== "\uAC70\uC810\uC6B4\uC601\uD604\uD669 \uD55C\uAE00\uD30C\uC77C\uC800\uC7A5") return;
-  event.preventDefault();
-  event.stopPropagation();
-  event.stopImmediatePropagation();
-  exportReport().catch((error) => {
+window.centerOperationsBuildHwpx = async (mode = "combined") => {
+  const blob = await buildReport(mode);
+  return blob;
+};
+window.centerOperationsDownloadHwpx = (mode = "combined") => exportReport(mode).catch((error) => {
     console.error("\uD55C\uAE00 \uC6B4\uC601\uD604\uD669 \uB0B4\uBCF4\uB0B4\uAE30 \uC624\uB958:", error);
     window.alert(error instanceof Error ? error.message : "\uD55C\uAE00 \uC6B4\uC601\uD604\uD669\uC744 \uB9CC\uB4E4\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.");
   });
-}, true);
