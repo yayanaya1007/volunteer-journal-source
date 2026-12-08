@@ -1,67 +1,8 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from '../assets/source-layout-zip.js';
 
 const HP = 'http://www.hancom.co.kr/hwpml/2011/paragraph';
-const monthInput = () => document.querySelector('input[aria-label="운영현황 보고 월"]')?.value || '';
 const text = (value) => String(value ?? '').replace(/\u00a0/g, ' ').trim();
 const integer = (value) => Math.max(0, Number.parseInt(String(value ?? '').replace(/,/g, ''), 10) || 0);
-const centers = ['강경읍', '연무읍', '성동면', '광석면', '노성면', '상월면', '부적면', '연산면', '양촌면', '가야곡면', '은진면', '채운면', '취암동', '부창동'];
-
-function readJson(key, fallback) {
-  try {
-    const value = JSON.parse(localStorage.getItem(key) || 'null');
-    return value ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function dataForMonth(month) {
-  const rows = readJson(`volunteer-journal:operations:${month}`, []);
-  const extras = readJson(`volunteer-journal:operations-details:${month}`, {});
-  const programs = (Array.isArray(extras.programRows) ? extras.programRows : []).filter((row) =>
-    text(row.program) || text(row.content) || text(row.participants) || text(row.date),
-  );
-  const links = (Array.isArray(extras.linkageRows) ? extras.linkageRows : []).filter((row) =>
-    text(row.town) || text(row.recipientCategory) || text(row.recipient) || text(row.recipientAddress) ||
-    text(row.providerAddress) || text(row.date) || text(row.participants) || text(row.hours) || text(row.activity) ||
-    (Array.isArray(row.selectedGroups) && row.selectedGroups.length) || text(row.extraGroups),
-  );
-  const activeRows = (Array.isArray(rows) ? rows : []).filter((row) =>
-    text(row.category) || text(row.activities) || text(row.participants) || text(row.participationCount) ||
-    text(row.operatingExpense) || text(row.materialExpense) || text(row.mealExpense) || text(row.otherExpense) ||
-    (Array.isArray(row.selectedGroups) && row.selectedGroups.length) || text(row.extraGroups),
-  );
-  const townOrder = (town) => {
-    const index = centers.indexOf(town);
-    return index < 0 ? (town === '공동' ? centers.length : centers.length + 1) : index;
-  };
-  programs.sort((a, b) => townOrder(text(a.center)) - townOrder(text(b.center)));
-  links.sort((a, b) => townOrder(text(a.town)) - townOrder(text(b.town)));
-  const townCount = new Set([
-    ...activeRows.map((row) => text(row.town)),
-    ...programs.map((row) => text(row.center)),
-    ...links.map((row) => text(row.town)),
-  ].filter(Boolean)).size;
-  const groups = new Map();
-  for (const row of links) {
-    const town = text(row.town) || '공동';
-    if (!groups.has(town)) groups.set(town, []);
-    groups.get(town).push(row);
-  }
-  return {
-    month,
-    extras,
-    programs,
-    links,
-    groups: [...groups.entries()].sort((a, b) => townOrder(a[0]) - townOrder(b[0])),
-    townshipCount: townCount || integer(extras.townshipCount),
-    campCount: integer(extras.campCount),
-    newCampCount: integer(extras.newCampCount),
-    programPeople: programs.reduce((sum, row) => sum + integer(row.participants), 0),
-    linkagePeople: links.reduce((sum, row) => sum + integer(row.participants), 0),
-  };
-}
-
 function allTables(root) {
   return Array.from(root.getElementsByTagNameNS(HP, 'tbl'));
 }
@@ -185,120 +126,92 @@ function updatePrograms(table, data) {
   replaceRows(table, nextRows);
 }
 
-function makeLinkageTable(baseTable, totalPrototype, groups, appendTotal, data) {
-  const sourceRows = rows(baseTable);
-  if (sourceRows.length < 4) throw new Error('원본 서식의 읍면동별 연계 표를 찾지 못했습니다.');
-  const headerRows = [sourceRows[0].cloneNode(true), sourceRows[1].cloneNode(true)];
-  const nextRows = [...headerRows];
-  for (const [town, items] of groups) {
-    items.forEach((item) => {
-      const row = sourceRows[2].cloneNode(true);
-      const values = [town, text(item.recipientCategory), text(item.recipient), text(item.recipientAddress), supplierNames(item), text(item.providerAddress), linkageDate(item.date), linkagePeopleCell(item), text(item.activity), text(item.registered)];
-      setTableCellValues(row, values);
-      const townCellSize = cells(row)[0].getElementsByTagNameNS(HP, 'cellSz').item(0);
-      const detailCellSize = cells(sourceRows[3])[0].getElementsByTagNameNS(HP, 'cellSz').item(0);
-      if (townCellSize && detailCellSize) townCellSize.setAttribute('height', detailCellSize.getAttribute('height'));
-      setRowAddress(row, nextRows.length);
-      nextRows.push(row);
-    });
+
+function populateLinkages(table, links, data, isLast) {
+  // This prototype has matching column spans in its header, body and total.
+  const [header, subheader, prototype, total] = rows(table);
+  const result = [header, subheader];
+  for (const link of links) {
+    const row = prototype.cloneNode(true);
+    const rowCells = cells(row);
+    const size = cell => cell.getElementsByTagNameNS(HP, 'cellSz')[0];
+    size(rowCells[0]).setAttribute('height', size(rowCells[1]).getAttribute('height'));
+    setTableCellValues(row, [link.town, link.recipientCategory, link.recipient, link.recipientAddress,
+      supplierNames(link), link.providerAddress, linkageDate(link.date), linkagePeopleCell(link),
+      link.activity, link.registered]);
+    setRowAddress(row, result.length);
+    result.push(row);
   }
-  if (appendTotal) {
-    const total = totalPrototype.cloneNode(true);
-    const totalCells = cells(total);
-    if (totalCells.length !== 3) throw new Error('원본 서식의 연계 합계 줄을 찾지 못했습니다.');
+  if (isLast) {
     setTableCellValues(total, ['합계', `${data.links.length}건 / ${data.linkagePeople.toLocaleString('ko-KR')}명`, '']);
-    setRowAddress(total, nextRows.length);
-    nextRows.push(total);
+    setRowAddress(total, result.length);
+    result.push(total);
   }
-  replaceRows(baseTable, nextRows);
-  return baseTable;
+  replaceRows(table, result);
+  table.setAttribute('pageBreak', 'CELL');
+  const rowHeight = row => Math.max(...cells(row).filter(cell =>
+    cell.getElementsByTagNameNS(HP,'cellSpan')[0].getAttribute('rowSpan') === '1'
+  ).map(cell => Number(cell.getElementsByTagNameNS(HP,'cellSz')[0].getAttribute('height'))));
+  const size = table.getElementsByTagNameNS(HP,'sz')[0];
+  size.setAttribute('height', String(result.reduce((height,row) => height + rowHeight(row),0)));
 }
 
-function updateLinkages(root, tables, data) {
-  if (tables.length < 4) throw new Error('원본 서식의 읍면동별 연계실적 표를 찾지 못했습니다.');
-  const linkHeading = Array.from(root.children).find((paragraph) =>
-    paragraph.namespaceURI === HP && paragraph.localName === 'p' &&
-    Array.from(paragraph.getElementsByTagNameNS(HP, 't')).map((node) => node.textContent || '').join('').includes('수요공급 연계실적'),
-  );
-  if (!linkHeading) throw new Error('원본 서식의 연계실적 제목을 찾지 못했습니다.');
-  const pageSetup = root.getElementsByTagNameNS(HP, 'secPr').item(0);
-  const headingRun = linkHeading.getElementsByTagNameNS(HP, 'run').item(0);
-  if (!pageSetup || !headingRun) throw new Error('원본 서식의 쪽 설정을 찾지 못했습니다.');
-  headingRun.insertBefore(pageSetup.cloneNode(true), headingRun.firstChild);
-  linkHeading.setAttribute('pageBreak', '0');
-  const linkParagraphs = Array.from(root.children).filter((paragraph) => {
-    if (paragraph.namespaceURI !== HP || paragraph.localName !== 'p') return false;
-    const table = paragraph.getElementsByTagNameNS(HP, 'tbl').item(0);
-    return table && rowTexts(rows(table)[0]).some((value) => /읍면/.test(value)) && rowTexts(rows(table)[0]).some((value) => /수요자/.test(value));
-  });
-  if (linkParagraphs.length < 2) throw new Error('원본 서식의 읍면동 표 틀을 찾지 못했습니다.');
-  const baseTable = linkParagraphs[0].getElementsByTagNameNS(HP, 'tbl').item(0);
-  const totalTable = linkParagraphs[linkParagraphs.length - 1].getElementsByTagNameNS(HP, 'tbl').item(0);
-  const totalPrototype = rows(totalTable).at(-1).cloneNode(true);
-  const insertionPoint = linkParagraphs[linkParagraphs.length - 1].nextSibling;
-  let nextTableId = Math.max(...tables.map((table) => integer(table.getAttribute('id')))) + 1;
-  for (const paragraph of linkParagraphs) root.removeChild(paragraph);
-
-  const paragraph = linkParagraphs[0].cloneNode(true);
-  const table = paragraph.getElementsByTagNameNS(HP, 'tbl').item(0);
-  table.setAttribute('id', String(nextTableId++));
-  makeLinkageTable(table, totalPrototype, data.groups, data.links.length > 0, data);
-  root.insertBefore(paragraph, insertionPoint);
-
-  const keptParagraphs = new Set([linkHeading, paragraph]);
-  for (const child of Array.from(root.children)) {
-    if (child.namespaceURI === HP && child.localName === 'p' && !keptParagraphs.has(child)) root.removeChild(child);
-  }
-}
-
-async function buildReport() {
-  const month = monthInput();
-  if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('먼저 운영현황 보고 월을 선택해 주세요.');
-  const data = dataForMonth(month);
-  const response = await fetch(new URL('./center-operations-template.hwpx', import.meta.url));
-  if (!response.ok) throw new Error('원본 운영현황 서식 파일을 불러오지 못했습니다.');
-  const source = new Uint8Array(await response.arrayBuffer());
-  const files = unzipSync(source);
-  const section = files['Contents/section0.xml'];
-  if (!section) throw new Error('원본 운영현황 본문을 찾지 못했습니다.');
-  const xml = new DOMParser().parseFromString(strFromU8(section), 'application/xml');
-  if (xml.querySelector('parsererror')) throw new Error('원본 운영현황 서식을 읽지 못했습니다.');
+export async function buildOperationsForm(mode, data) {
+  const {month} = data;
+  if (!['camp','linkage','combined'].includes(mode)) throw new Error('내려받을 운영현황 종류를 확인해 주세요.');
+  if (!data.links.length && !data.programs.length) throw new Error(`${month}에 내려받을 운영실적이 없어요. 활동월과 저장한 운영현황을 확인해 주세요.`);
+  const response = await fetch(new URL('../assets/center-operations-template.hwpx', import.meta.url));
+  if (!response.ok) throw new Error('운영현황 원본 양식을 불러오지 못했어요. 다시 시도해 주세요.');
+  const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+  const xml = new DOMParser().parseFromString(strFromU8(files['Contents/section0.xml']), 'application/xml');
   const root = xml.documentElement;
   const tables = allTables(root);
-  if (tables.length < 4) throw new Error('원본 운영현황의 표 서식이 부족합니다.');
-  updateTitle(root, month);
-  updateSummary(tables[0], data);
-  updatePrograms(tables[1], data);
-  updateLinkages(root, tables, data);
+  if (tables.length !== 4) throw new Error('운영현황 원본 양식의 표를 확인할 수 없어요.');
+  const [summary, programs, firstLink, lastLink] = tables;
+  const parentParagraph = table => Array.from(root.children).find(p => p.contains(table));
+  const linkHeading = parentParagraph(firstLink).previousElementSibling;
+  const finalParagraph = parentParagraph(lastLink);
+  if (mode !== 'linkage') {
+    updateTitle(root, month);
+    updateSummary(summary, data);
+    updatePrograms(programs, data);
+    programs.setAttribute('pageBreak', 'CELL');
+  }
+  if (mode === 'camp') {
+    for (let p=linkHeading; p;) {
+      const next=p.nextElementSibling; p.remove(); p=next;
+    }
+  } else {
+    if (mode === 'linkage') {
+      const pageSetup = root.getElementsByTagNameNS(HP, 'secPr')[0];
+      linkHeading.getElementsByTagNameNS(HP, 'run')[0].prepend(pageSetup);
+      linkHeading.setAttribute('pageBreak','0');
+      while(root.firstElementChild !== linkHeading) root.firstElementChild.remove();
+    }
+    parentParagraph(firstLink).remove();
+    finalParagraph.setAttribute('pageBreak','0');
+    while(finalParagraph.nextElementSibling) finalParagraph.nextElementSibling.remove();
+    // Separate table anchors let Hancom lay out long monthly lists across pages.
+    const prototype = finalParagraph.cloneNode(true);
+    const capacity = 8;
+    const pages = Math.max(1, Math.ceil(data.links.length / capacity));
+    for (let index=0; index<pages; index++) {
+      const paragraph = index ? prototype.cloneNode(true) : finalParagraph;
+      const table = allTables(paragraph)[0];
+      if (index) {
+        paragraph.setAttribute('pageBreak','1');
+        table.setAttribute('id',String(Number(lastLink.getAttribute('id'))+index));
+        root.appendChild(paragraph);
+      }
+      populateLinkages(table, data.links.slice(index*capacity,(index+1)*capacity),data,index===pages-1);
+    }
+  }
+  // Let Hancom paginate the actual rows, rather than using cached template positions.
+  for (const lines of Array.from(root.getElementsByTagNameNS(HP,'linesegarray'))) lines.remove();
   files['Contents/section0.xml'] = strToU8(new XMLSerializer().serializeToString(xml));
-  files['Preview/PrvText.txt'] = strToU8(`${month} 논산시 읍면동별 수요공급 연계실적`);
-  const entries = Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, [bytes, { level: name === 'mimetype' ? 0 : 6 }]]));
-  const archive = zipSync(entries);
-  return new Blob([archive], { type: 'application/haansofthwpx' });
+  files['Preview/PrvText.txt'] = strToU8(Array.from(root.children, p =>
+    Array.from(p.getElementsByTagNameNS(HP,'t'), t => t.textContent).join(' ')).join('\r\n'));
+  const entries = Object.fromEntries(Object.entries(files).map(([name, bytes]) =>
+    [name, [bytes, {level: name === 'mimetype' ? 0 : 6}]]));
+  return new Blob([zipSync(entries)], {type:'application/haansofthwpx'});
 }
-
-async function exportReport() {
-  const blob = await buildReport();
-  const month = monthInput();
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = `${month}_논산시_수요공급연계실적.hwpx`;
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
-}
-
-window.centerOperationsBuildHwpxPreview = buildReport;
-
-document.addEventListener('click', (event) => {
-  const origin = event.target;
-  const button = origin instanceof Element ? origin.closest('button') : null;
-  if (!button || text(button.textContent) !== '거점운영현황 한글파일저장') return;
-  event.preventDefault();
-  event.stopPropagation();
-  event.stopImmediatePropagation();
-  exportReport().catch((error) => {
-    console.error('한글 운영현황 내보내기 오류:', error);
-    window.alert(error instanceof Error ? error.message : '한글 운영현황을 만들지 못했습니다.');
-  });
-}, true);
