@@ -8,14 +8,14 @@ export function findSavedJournalProjectJson(storage, month, name) {
     .filter(key => key?.startsWith(`${PREFIX}${month}|`)).sort();
   const exact = `${PREFIX}${month}|${encodeURIComponent(String(name || '').trim())}`;
   const legacy = `${PREFIX}${month}`;
-  const candidates = requested ? [exact, legacy, ...keys] : [...keys.slice(-1), legacy, ...keys];
+  const candidates = [exact, legacy, ...keys];
   for (const key of new Set(candidates)) {
     const raw = storage.getItem(key);
     if (!raw) continue;
     try {
       const project = JSON.parse(raw);
       if (project?.month !== month || !Array.isArray(project.records)) continue;
-      if (requested && normalizeName(project.name) !== requested) continue;
+      if (normalizeName(project.name) !== requested) continue;
       return raw;
     } catch { /* Preserve unreadable entries and continue searching. */ }
   }

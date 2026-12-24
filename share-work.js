@@ -301,10 +301,21 @@
     checkUnsavedJournal();
     const entries = await readZip(await unwrapBackup(file)), raw = entries.get('work.json'); if (!raw) throw new Error('작업 정보가 들어 있지 않습니다.');
     const manifest = JSON.parse(decoder.decode(raw)); validateManifest(manifest);
-    const project = manifest.project, name = (project.name || '').trim();
+    let project = manifest.project;
+    let name = (project.name || '').trim();
+    if (!name) {
+      const {chooseJournalImportOwner} = await import('./assets/journal-import-owner.js');
+      const names = savedProjects().filter(item => item.project.month === project.month).map(item => item.project.name || '');
+      name = await chooseJournalImportOwner(project.month, file.name, names);
+      if (!name) return false;
+      checkUnsavedJournal();
+      project = {...project, name, records:project.records.map(record =>
+        record.name?.trim() ? record : {...record,name})};
+    }
     const key = `${PREFIX}${project.month}|${encodeURIComponent(name)}`;
     const projects = savedProjects();
-    const target = projects.find(item => item.key === key) || projects.find(item => item.project.month === project.month && (item.project.name || '').trim() === name);
+    const matchesOwner = item => item.project.month === project.month && (item.project.name || '').trim() === name;
+    const target = projects.find(item => item.key === key && matchesOwner(item)) || projects.find(matchesOwner);
     const storageKey = target?.key || key, original = localStorage.getItem(storageKey);
     if (original !== null && !target) throw new Error('기존 일지를 확인할 수 없어 가져오기를 멈췄어요.');
     const dates = importDates(project);
@@ -491,8 +502,9 @@
     const open = document.createElement('button'); open.type = 'button'; open.className = 'share-work-button'; open.textContent = '작업 공유·가져오기'; open.setAttribute('aria-haspopup', 'dialog');
     tools.append(open); header.insertBefore(tools, privateLabel);
     const modal = document.createElement('section'); modal.id = 'share-work-dialog'; modal.className = 'share-work-backdrop'; modal.hidden = true; modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); modal.setAttribute('aria-labelledby', 'share-work-title');
-    modal.innerHTML = `<div class="share-work-card"><button type="button" class="share-work-close" aria-label="닫기">×</button><p class="eyebrow">작업 파일 공유</p><h2 id="share-work-title">사진과 운영현황까지 한 파일로</h2><p>저장한 월별 활동일지, 원본 PDF·한글파일, 날짜별 사진과 서명, 해당 월의 거점운영현황을 묶습니다. 받은 사람은 이 파일을 불러와 계속 편집한 다음 한글파일·엑셀·PDF로 저장할 수 있습니다.</p><label class="share-work-label">공유할 저장 작업<select id="share-work-project"></select></label><div class="share-work-actions"><button type="button" id="share-work-kakao" class="share-work-primary">카카오톡으로 보내기</button><button type="button" id="share-work-export" class="share-work-primary">파일 다운로드</button><label for="share-work-file" class="share-work-secondary">받은 작업 파일 가져오기</label><input id="share-work-file" type="file" multiple accept=".vjournal,.pdf,.zip,.txt,text/plain,application/pdf,application/zip" hidden><button type="button" class="share-work-secondary" id="share-work-folder-button">폴더에서 파일 전체 선택</button><input id="share-work-folder" type="file" webkitdirectory multiple hidden><button type="button" id="share-work-apply" class="share-work-primary" hidden>확인</button></div><p id="share-work-status" role="status" aria-live="polite"></p></div>`;
+    modal.innerHTML = `<div class="share-work-card"><button type="button" class="share-work-close" aria-label="닫기">×</button><p class="eyebrow">작업 파일 공유</p><h2 id="share-work-title">사진과 운영현황까지 한 파일로</h2><p>저장한 월별 활동일지, 원본 PDF·한글파일, 날짜별 사진과 서명, 해당 월의 거점운영현황을 묶습니다. 받은 사람은 이 파일을 불러와 계속 편집한 다음 한글파일·엑셀·PDF로 저장할 수 있습니다.</p><div class="share-work-pickers"><label class="share-work-label">월 선택<select id="share-work-month"></select></label><label class="share-work-label">이름 선택<select id="share-work-project"></select></label></div><div class="share-work-actions"><button type="button" id="share-work-kakao" class="share-work-primary">카카오톡으로 보내기</button><button type="button" id="share-work-export" class="share-work-primary">파일 다운로드</button><label for="share-work-file" class="share-work-secondary">받은 작업 파일 가져오기</label><input id="share-work-file" type="file" multiple accept=".vjournal,.pdf,.zip,.txt,text/plain,application/pdf,application/zip" hidden><button type="button" class="share-work-secondary" id="share-work-folder-button">폴더에서 파일 전체 선택</button><input id="share-work-folder" type="file" webkitdirectory multiple hidden><button type="button" id="share-work-apply" class="share-work-primary" hidden>확인</button></div><p id="share-work-status" role="status" aria-live="polite"></p></div>`;
     document.body.append(modal);
+    const monthSelect = modal.querySelector('#share-work-month');
     const select = modal.querySelector('#share-work-project');
     const shareButton = modal.querySelector('#share-work-kakao');
     const downloadButton = modal.querySelector('#share-work-export');
@@ -523,7 +535,8 @@
       shareButton.hidden = false;
       if (android) downloadButton.textContent = '파일 다운로드 후 카카오톡 공유';
       preparedShare = null;
-      if (android) downloadButton.disabled = true;
+      downloadButton.disabled = true;
+      shareButton.textContent = '카카오톡으로 보내기';
       shareButton.disabled = true;
     }
     async function prepareShare() {
@@ -531,7 +544,8 @@
       const current = generation;
       const key = select.value;
       const saved = key && localStorage.getItem(key);
-      if (!saved) return;
+      if (!saved) { setStatus(''); return; }
+      if (!android) downloadButton.disabled = false;
       shareButton.textContent = '파일 준비 중';
       setStatus('');
       try {
@@ -578,12 +592,26 @@
     }
     shareButton.addEventListener('click', sharePreparedFile);
     const applyImported = modal.querySelector('#share-work-apply');
-    function refresh() {
-      const selected = select.value, items = savedProjects(); select.replaceChildren();
-      for (const item of items) { const option = document.createElement('option'); option.value = item.key; option.textContent = `${item.project.month} · ${item.project.name || '활동가 이름 미입력'} · 사진·파일 ${item.project.assets.length}개`; select.append(option); }
-      if (items.some(item => item.key === selected)) select.value = selected;
-      if (!items.length) { const option = document.createElement('option'); option.value = ''; option.textContent = '저장한 작업이 없습니다'; select.append(option); }
+    function fillNames(items, selectedKey = '') {
+      const month = monthSelect.value;
+      select.replaceChildren(new Option(month ? '이름을 선택하세요' : '먼저 월을 선택하세요',''));
+      const people = items.filter(item => item.project.month === month);
+      for (const {key,project} of people) {
+        select.add(new Option(`${project.name || '활동가 이름 미입력'} · 사진·파일 ${project.assets.length}개`,key));
+      }
+      if (people.some(item => item.key === selectedKey)) select.value = selectedKey;
+      select.disabled = !people.length;
     }
+    function refresh() {
+      const month = monthSelect.value, key = select.value, items = savedProjects();
+      const months = [...new Set(items.map(item => item.project.month))];
+      monthSelect.replaceChildren(new Option(months.length ? '월을 선택하세요' : '저장한 작업이 없습니다',''));
+      for (const value of months) monthSelect.add(new Option(value,value));
+      if (months.includes(month)) monthSelect.value = month;
+      monthSelect.disabled = !months.length;
+      fillNames(items,key);
+    }
+    monthSelect.addEventListener('change',() => { fillNames(savedProjects()); prepareShare(); });
     let importing = false;
     const close = () => { if (!importing) { modal.hidden = true; resetShare(); } };
     open.addEventListener('click', () => { refresh(); modal.hidden = false; prepareShare(); modal.querySelector('.share-work-close').focus(); });
@@ -602,7 +630,7 @@
       }
       const item = savedProjects().find(entry => entry.key === select.value); if (!item) { setStatus('먼저 월별 작업의 저장 버튼을 눌러 주세요.', true); return; }
       const button = modal.querySelector('#share-work-export'); button.disabled = true;
-      try { await exportProject(item.project); } catch (error) { setStatus(error.message || '공유 파일을 만들지 못했습니다.', true); } finally { button.disabled = false; }
+      try { await exportProject(item.project); } catch (error) { setStatus(error.message || '공유 파일을 만들지 못했습니다.', true); } finally { button.disabled = !select.value; }
     });
     const fileInput = modal.querySelector('#share-work-file'), folderInput = modal.querySelector('#share-work-folder');
     const folderButton = modal.querySelector('#share-work-folder-button');
@@ -649,6 +677,7 @@
           applyImported.hidden = false;
           window.dispatchEvent(new CustomEvent('volunteer-journal:imported', {detail: lastImported}));
           refresh();
+          prepareShare();
         }
         const result = batch ? `파일 ${importedCount}개 가져옴${skipped ? ' · ' + skipped + '개 건너뜀' : ''}` :
           lastImported?.importedDays ? `선택한 ${lastImported.importedDays}일을 가져왔어요.` : lastImported ? '작업과 사진을 가져왔습니다.' : '';
